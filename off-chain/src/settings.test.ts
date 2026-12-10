@@ -1,13 +1,24 @@
-import { mConStr0, serializeData } from "@meshsdk/core";
+import { mConStr0, pubKeyAddress, serializeAddressObj, serializeData } from "@meshsdk/core";
 import { settingsDatumToData } from "@contracts-library/meshjs";
 import { describe, expect, it } from "vitest";
 
+import { type PaydropConfig, paydropConfigToData } from "./datum.js";
 import {
   decodeSettings,
-  protocolSettingsData,
+  defaultConfig,
   type SettingsDeployment,
   settingsRefFor,
 } from "./settings.js";
+
+const CONFIG: PaydropConfig = {
+  pauseProtocol: false,
+  feeBps: 150n,
+  disputeFeeBps: 300n,
+  feeAddress: serializeAddressObj(pubKeyAddress("fe".repeat(28)), 0),
+  arbiters: ["a1", "a2", "a3"].map((b) => b.repeat(28)),
+  arbiterThreshold: 2n,
+  disputeTimeout: 1_209_600_000n,
+};
 
 // Offline: Settings script derivation and datum encoding are pure.
 const DEPLOYMENT: SettingsDeployment = {
@@ -34,31 +45,38 @@ describe("ProtocolSettings off-chain", () => {
     );
   });
 
-  it.each([true, false])("round-trips pause_protocol = %s through the datum", (paused) => {
+  it.each([true, false])("round-trips a config with pause_protocol = %s", (paused) => {
+    const current = { ...CONFIG, pauseProtocol: paused };
+    const next = { ...CONFIG, pauseProtocol: !paused, feeBps: 100n };
     const cbor = serializeData(
       settingsDatumToData({
-        current: protocolSettingsData(paused),
-        next: protocolSettingsData(!paused),
+        current: paydropConfigToData(current),
+        next: paydropConfigToData(next),
         nextApply: 1_700_000_000_000,
       }),
       "Mesh",
     );
     expect(decodeSettings(cbor).state).toEqual({
-      paused,
-      pending: { paused: !paused, applyAfter: 1_700_000_000_000 },
+      config: current,
+      pending: { config: next, applyAfter: 1_700_000_000_000 },
     });
   });
 
   it("decodes a datum with no pending proposal", () => {
     const cbor = serializeData(
       settingsDatumToData({
-        current: protocolSettingsData(false),
+        current: paydropConfigToData(CONFIG),
         next: null,
         nextApply: null,
       }),
       "Mesh",
     );
-    expect(decodeSettings(cbor).state).toEqual({ paused: false, pending: null });
+    expect(decodeSettings(cbor).state).toEqual({ config: CONFIG, pending: null });
+  });
+
+  it("builds the default config from the plan's defaults", () => {
+    const c = defaultConfig({ feeAddress: CONFIG.feeAddress, arbiters: CONFIG.arbiters });
+    expect(c).toEqual(CONFIG);
   });
 
   it("rejects a value that is not a ProtocolSettings record", () => {

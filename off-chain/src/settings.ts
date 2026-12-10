@@ -1,11 +1,8 @@
 import {
   type BuiltTx,
-  type Data,
   deserializeAddress,
   deserializeDatum,
   type IFetcher,
-  mConStr0,
-  mConStr1,
   networkConfig,
   type NetworkInput,
   resolveScriptHash,
@@ -27,14 +24,21 @@ import {
 } from "@contracts-library/meshjs";
 
 import { findSettingsUtxo, type GiftCardProvider, type SettingsRef } from "./contract.js";
+import {
+  decodePaydropConfigJson,
+  type PaydropConfig,
+  paydropConfigToData,
+  type PlutusJson,
+} from "./datum.js";
 
 // Version note: @contracts-library/meshjs (package.json) ships the Settings
 // validator that the on-chain code reads through contracts-library-aiken
 // (../on-chain/aiken.toml). Bump the two together.
 //
 // The protocol's Settings instance, driven through @contracts-library/meshjs
-// (beta). It holds one value, `{ pause_protocol: Bool }`, that the gift card's
-// `redeem` validator reads. Changing it takes two transactions: `propose` writes
+// (beta). It holds Paydrop's configuration, `ProtocolSettings { config:
+// PaydropConfig }` (fees, fee address, arbiter panel, pause flag), that the
+// `escrow` validator reads. Changing it takes two transactions: `propose` writes
 // the new value as pending, and `apply` makes it current once `applyDelay` ms
 // have passed since the proposal's validity window closed. The library gives
 // each transaction as Mesh `TxBuilder` parts; this module builds them, the same
@@ -73,9 +77,23 @@ export type SettingsDeployment = {
 
 /** The current value and any pending proposal. */
 export type SettingsState = {
-  paused: boolean;
-  pending: { paused: boolean; applyAfter: number } | null;
+  config: PaydropConfig;
+  pending: { config: PaydropConfig; applyAfter: number } | null;
 };
+
+/** Default fees and timeouts (1.5% fee, 3% dispute fee, 14-day dispute timeout, 2-of-n). */
+export function defaultConfig(
+  input: { feeAddress: string; arbiters: string[] } & Partial<PaydropConfig>,
+): PaydropConfig {
+  return {
+    pauseProtocol: false,
+    feeBps: 150n,
+    disputeFeeBps: 300n,
+    arbiterThreshold: 2n,
+    disputeTimeout: 1_209_600_000n,
+    ...input,
+  };
+}
 
 /** The contracts-library parameters of a deployment. */
 export function settingsParams(deployment: SettingsDeployment): SettingsParams {
@@ -110,19 +128,6 @@ export function settingsRefFor(
   };
 }
 
-/**
- * `ProtocolSettings { pause_protocol }` as Plutus data: `Constr 0 [Bool]`,
- * where `False` is `Constr 0 []` and `True` is `Constr 1 []`.
- */
-export function protocolSettingsData(paused: boolean): Data {
-  return mConStr0([paused ? mConStr1([]) : mConStr0([])]);
-}
-
-type PlutusJson = {
-  constructor?: number | bigint;
-  fields?: PlutusJson[];
-  int?: number | bigint;
-};
 
 /**
  * A Plutus constructor index, or null for any other value. Every JS object
@@ -133,12 +138,13 @@ function constrIndex(value: PlutusJson | undefined): number | null {
   return typeof index === "number" || typeof index === "bigint" ? Number(index) : null;
 }
 
-function decodePaused(value: PlutusJson | undefined): boolean {
-  const flag = constrIndex(value?.fields?.[0]);
-  if (constrIndex(value) !== 0 || (flag !== 0 && flag !== 1)) {
+function decodeConfig(value: PlutusJson | undefined, networkId: number): PaydropConfig {
+  if (value === undefined) throw new Error("Settings value is not a ProtocolSettings record");
+  try {
+    return decodePaydropConfigJson(value, networkId);
+  } catch {
     throw new Error("Settings value is not a ProtocolSettings record");
   }
-  return flag === 1;
 }
 
 /** Plutus `Option`: `Constr 0 [x]` is Some(x), `Constr 1 []` is None. */
@@ -146,25 +152,28 @@ function decodeOption(value: PlutusJson | undefined): PlutusJson | null {
   return constrIndex(value) === 0 ? (value?.fields?.[0] ?? null) : null;
 }
 
-/** Decode the Settings UTxO's inline datum. */
-export function decodeSettings(datumCbor: string): {
+/** Decode the Settings UTxO's inline datum (addresses for `networkId`). */
+export function decodeSettings(
+  datumCbor: string,
+  networkId = 0,
+): {
   state: SettingsState;
   datum: SettingsDatum;
 } {
   const json = deserializeDatum<PlutusJson>(datumCbor);
   const [current, next, nextApply] = json.fields ?? [];
-  const paused = decodePaused(current);
+  const config = decodeConfig(current, networkId);
   const nextValue = decodeOption(next);
   const nextApplyValue = decodeOption(nextApply);
   const pending =
     nextValue && nextApplyValue?.int !== undefined
-      ? { paused: decodePaused(nextValue), applyAfter: Number(nextApplyValue.int) }
+      ? { config: decodeConfig(nextValue, networkId), applyAfter: Number(nextApplyValue.int) }
       : null;
   return {
-    state: { paused, pending },
+    state: { config, pending },
     datum: {
-      current: protocolSettingsData(paused),
-      next: pending ? protocolSettingsData(pending.paused) : null,
+      current: paydropConfigToData(config),
+      next: pending ? paydropConfigToData(pending.config) : null,
       nextApply: pending ? pending.applyAfter : null,
     },
   };
@@ -196,12 +205,12 @@ export type SettingsInput = {
 /**
  * Build the transaction that launches a new Settings instance owned by the
  * wallet's key: it spends a wallet UTxO as the one-shot seed, mints the settings
- * NFT and locks it with `{ pause_protocol: paused }`. Returns the built, UNSIGNED
+ * NFT and locks it with `config`. Returns the built, UNSIGNED
  * transaction (`await built.sign()` then `await built.submit()`) and the
  * deployment to persist once it is submitted.
  */
 export async function launchSettings(
-  input: SettingsInput & { applyDelay?: number; paused?: boolean },
+  input: SettingsInput & { applyDelay?: number; config: PaydropConfig },
 ): Promise<{ built: BuiltTx; deployment: SettingsDeployment }> {
   const builder = new TxBuilder({ network: input.network, provider: input.provider });
   const { utxos, changeAddress } = await builder.readPayer(input.wallet);
@@ -219,7 +228,7 @@ export async function launchSettings(
     script: settingsScriptFor(deployment),
     seedUtxo: toMeshUtxo(seed),
     datum: {
-      current: protocolSettingsData(input.paused ?? false),
+      current: paydropConfigToData(input.config),
       next: null,
       nextApply: null,
     },
@@ -236,11 +245,13 @@ export class ProtocolSettings {
   private readonly input: SettingsInput;
   private readonly deployment: SettingsDeployment;
   private readonly builder: TxBuilder;
+  private readonly networkId: number;
 
   constructor(input: SettingsInput & { deployment: SettingsDeployment }) {
     this.input = input;
     this.deployment = input.deployment;
-    this.ref = settingsRefFor(input.deployment, networkConfig(input.network).networkId);
+    this.networkId = networkConfig(input.network).networkId === 1 ? 1 : 0;
+    this.ref = settingsRefFor(input.deployment, this.networkId);
     this.builder = new TxBuilder({ network: input.network, provider: input.provider });
   }
 
@@ -253,7 +264,7 @@ export class ProtocolSettings {
           "Launch it first (`just settings-init`).",
       );
     }
-    return { utxo, ...decodeSettings(utxo.output.plutusData!) };
+    return { utxo, ...decodeSettings(utxo.output.plutusData!, this.networkId) };
   }
 
   /** The current value and any pending proposal. */
@@ -262,12 +273,24 @@ export class ProtocolSettings {
   }
 
   /**
-   * Build the transaction that proposes `{ pause_protocol: paused }`, valid
-   * from `now` (default: the chain's). Returns the built, UNSIGNED transaction
-   * and the earliest time (POSIX ms) it can be applied.
+   * Build the transaction that proposes the current config with only
+   * `pause_protocol` changed. See `proposeConfig`.
    */
   async proposePaused(
     paused: boolean,
+    now?: number,
+  ): Promise<{ built: BuiltTx; applyAfter: number }> {
+    const { config } = await this.read();
+    return this.proposeConfig({ ...config, pauseProtocol: paused }, now);
+  }
+
+  /**
+   * Build the transaction that proposes `config`, valid from `now` (default:
+   * the chain's). Returns the built, UNSIGNED transaction and the earliest time
+   * (POSIX ms) it can be applied.
+   */
+  async proposeConfig(
+    config: PaydropConfig,
     now?: number,
   ): Promise<{ built: BuiltTx; applyAfter: number }> {
     const validFrom = now ?? (await chainTime(this.input.provider));
@@ -282,7 +305,7 @@ export class ProtocolSettings {
       script: settingsScriptFor(this.deployment),
       settingsUtxo: utxo,
       datum,
-      newValue: protocolSettingsData(paused),
+      newValue: paydropConfigToData(config),
       proposeAuth: { kind: "key", hash: this.deployment.authKeyHash },
     });
     const built = await this.builder.build(parts, { payer: this.input.wallet });
