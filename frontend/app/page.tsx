@@ -14,6 +14,17 @@ function Amounts({
   contracts: Contract[];
   mode: "locked" | "paid";
 }) {
+  if (
+    mode === "paid" &&
+    contracts.some((c) =>
+      c.milestones.some((m) => m.status === "Resolved" && !m.freelancerPayout),
+    )
+  )
+    return (
+      <span>
+        — <small>Ver actividad</small>
+      </span>
+    );
   const groups = new Map<
     string,
     { currency: string; decimals: number; value: bigint }
@@ -54,7 +65,19 @@ function Amounts({
   );
 }
 export default function Dashboard() {
-  const { contracts, loaded, demo, reset, setDemo, demoRole } = useApp();
+  const {
+    contracts: allContracts,
+    loaded,
+    demo,
+    reset,
+    setDemo,
+    demoRole,
+    identity,
+    live,
+  } = useApp();
+  const contracts = demo
+    ? allContracts
+    : allContracts.filter((c) => live.partyRole(c) !== "visitor");
   const [tab, setTab] = useState("all"),
     [search, setSearch] = useState("");
   const filtered = contracts.filter(
@@ -80,9 +103,15 @@ export default function Dashboard() {
       </div>
       {!demo && (
         <Notice>
-          La conexión de wallet está disponible. La consulta y las transacciones
-          de contratos reales se integrarán cuando esté listo el módulo de
-          escrow.
+          Contratos consultados en Cardano. Los cambios aparecen cuando el
+          proveedor confirma la transacción.{" "}
+          <button
+            className="text-button"
+            disabled={live.busy}
+            onClick={() => void live.refresh()}
+          >
+            Actualizar
+          </button>
         </Notice>
       )}
       <section className="stats-grid" aria-label="Resumen de contratos">

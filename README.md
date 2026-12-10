@@ -77,9 +77,10 @@ just frontend
 
 Starts the Next.js app at `http://localhost:3200`. Includes proposals shared by
 link, milestone contracts and an arbitration view. It starts in an explicit local
-demo; connecting a CIP-30 wallet switches to real mode. Real escrow reads and
-transactions are pending frontend bindings to `PaydropContract` (the contracts
-are already deployed on preprod, see above).
+demo; connecting a CIP-30 wallet switches to real mode. The app reads the
+registered deployment and uses `PaydropContract` for escrow queries and
+wallet-signed transactions, including arbiter co-signing. Transactions are shown
+as pending until the provider confirms the updated contract state.
 See [`frontend/README.md`](frontend/README.md) for setup and integration status.
 
 `build`, `test`, and `clean` run from the top level. Some components also expose a long-running `dev` — a watch mode, a local devnet, or a REPL. Not every component has one (it's optional), so check with `just -f <dir>/Justfile --list` and run it directly, e.g. `just -f <dir>/Justfile dev`.

@@ -120,6 +120,11 @@ need the arbiters (`Approve`, `ClaimTimeout`, `Resolve`, `DisputeTimeout`).
 
 ## Invariants
 
+The off-chain `resolveUnsigned` API builds the same `Resolve(i, x)` transaction
+with a quorum of current Settings arbiter keys as required signers. Browser
+arbiters exchange its `partialTx` and add witnesses to the unchanged body;
+the builder does not require all wallets to be present in one process.
+
 1. Funds never stuck: before `Accept` the client can `Withdraw`; `Pending` →
    `Deliver` or (after the deadline) `Refund`; `Delivered` → `Approve`,
    `Dispute` or (after the review period) `ClaimTimeout`; `Disputed` →

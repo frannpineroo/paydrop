@@ -1,9 +1,12 @@
 "use client";
 import Link from "next/link";
-import { use, useState } from "react";
+import { use, useEffect, useState } from "react";
 import { useApp } from "@/components/providers";
 import { Icon } from "@/components/icons";
-import { Badge, Empty, CopyButton } from "@/components/ui";
+import { Badge, Empty, CopyButton, Notice } from "@/components/ui";
+import { decodeProposal, proposalMatches } from "@/lib/proposal";
+import { ProposalMismatch } from "@/components/proposal-review";
+import type { Proposal } from "@/lib/model";
 import { MilestoneList } from "@/components/milestones";
 import {
   DAY,
@@ -24,11 +27,39 @@ export default function ContractPage({
   const { token } = use(params),
     app = useApp();
   const [tab, setTab] = useState("milestones");
+  const [original, setOriginal] = useState<Proposal>(),
+    [originalError, setOriginalError] = useState("");
+  const [share, setShare] = useState("");
+  useEffect(() => {
+    if (!token.startsWith("demo-")) app.setDemo(false);
+    if (!app.demo) app.live.watch(token);
+  }, [token, app.demo, app.live.watch, app.setDemo]);
+  useEffect(() => {
+    const read = () => {
+      setOriginal(undefined);
+      setOriginalError("");
+      if (window.location.hash)
+        try {
+          setOriginal(decodeProposal(window.location.hash.slice(1)));
+        } catch {
+          setOriginalError(
+            "El link incluye una propuesta inválida. Revisá los términos antes de aceptar.",
+          );
+        }
+      setShare(window.location.href);
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, [token]);
   const c = app.contracts.find((c) => c.token === token);
-  if (!app.loaded)
+  if (
+    !app.loaded ||
+    (!app.demo && app.live.pendingTokens.includes(token) && !c)
+  )
     return (
       <p className="loading" role="status">
-        Cargando contrato…
+        Cargando contrato confirmado en la red…
       </p>
     );
   if (!c)
@@ -37,13 +68,13 @@ export default function ContractPage({
         title={
           app.demo
             ? "No encontramos este contrato en tu demo"
-            : "Consulta de escrow pendiente"
+            : "Contrato no encontrado"
         }
       >
         <p>
           {app.demo
             ? "Los contratos de demostración se guardan sólo en este navegador."
-            : "La lectura de contratos reales estará disponible cuando se integre PaydropContract y su despliegue."}
+            : "Conectá tu wallet para consultar el contrato. Si acabás de enviar una transacción, esperá la confirmación de red."}
         </p>
         <Link href="/" className="button button-primary">
           Volver a mis contratos
@@ -144,7 +175,21 @@ export default function ContractPage({
             </button>
           </div>
           {tab === "milestones" ? (
-            <MilestoneList contract={c} />
+            <>
+              {c.metadataWarning && (
+                <Notice kind="warning">{c.metadataWarning}</Notice>
+              )}
+              {originalError && <Notice kind="warning">{originalError}</Notice>}
+              {original && (
+                <ProposalMismatch proposal={original} deposited={c} />
+              )}
+              <MilestoneList
+                contract={c}
+                acceptanceBlocked={Boolean(
+                  originalError || (original && !proposalMatches(original, c)),
+                )}
+              />
+            </>
           ) : (
             <ol className="activity-list">
               {c.history.map((h, i) => (
@@ -157,6 +202,9 @@ export default function ContractPage({
                       {actionText[h.action as Action] ?? h.action}
                     </strong>
                     <p>{h.note}</p>
+                    {h.txHash && (
+                      <code className="address-text">{h.txHash}</code>
+                    )}
                     <time dateTime={new Date(h.time).toISOString()}>
                       {date(h.time)}
                     </time>
@@ -203,6 +251,7 @@ export default function ContractPage({
               <small>Identificador del contrato</small>
               <code>{c.token}</code>
               <CopyButton value={c.token} label="Copiar identificador" />
+              {share && <CopyButton value={share} label="Compartir contrato" />}
             </div>
           </section>
           <div className="protection-note">

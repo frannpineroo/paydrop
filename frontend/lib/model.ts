@@ -17,7 +17,7 @@ export type Action =
   | "DisputeTimeout"
   | "Refund"
   | "Close";
-export type Currency = "ADA" | "tUSD";
+export type Currency = "ADA" | "tUSD" | "Token";
 export type Proposal = {
   version: 1;
   title: string;
@@ -47,8 +47,12 @@ export type Contract = Omit<Proposal, "milestones"> & {
   feeBps: number;
   disputeFeeBps: number;
   disputeTimeout: number;
+  ref?: { txHash: string; outputIndex: number };
+  termsHash?: string;
+  termsVerified?: boolean;
+  metadataWarning?: string;
   milestones: Milestone[];
-  history: { action: string; time: number; note: string }[];
+  history: { action: string; time: number; note: string; txHash?: string }[];
 };
 export const DAY = 86_400_000;
 export const FINAL: Status[] = ["Paid", "Refunded", "Resolved"];

@@ -105,7 +105,7 @@ function WalletButton() {
 }
 export function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
-  const { demo, setDemo, demoRole, setDemoRole, config, configError } =
+  const { demo, setDemo, demoRole, setDemoRole, config, configError, live } =
     useApp();
   const { connected } = useWallet();
   const networkId = useNetwork();
@@ -208,7 +208,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <span className={`demo-indicator ${demo ? "on" : ""}`} />
               {demo
                 ? "Estás explorando una demo. Los fondos y las acciones son simulados."
-                : "Wallet real. La conexión de escrow está pendiente de integración."}
+                : `Red real: ${config?.local ? "devnet" : (config?.network ?? "sin verificar")}. Las acciones requieren una firma en tu wallet.`}
             </span>
             <div>
               {demo && (
@@ -227,7 +227,11 @@ export function Shell({ children }: { children: ReactNode }) {
                   </select>
                 </label>
               )}
-              <button className="text-button" onClick={() => setDemo(!demo)}>
+              <button
+                className="text-button"
+                disabled={live.busy}
+                onClick={() => setDemo(!demo)}
+              >
                 {demo ? "Salir de demo" : "Explorar demo"}
               </button>
             </div>
@@ -243,6 +247,32 @@ export function Shell({ children }: { children: ReactNode }) {
             <Notice kind="warning">
               No pudimos leer la configuración de red. Las operaciones reales no
               están disponibles.
+            </Notice>
+          )}
+          {!demo && config?.unavailable && (
+            <Notice kind="warning">{config.unavailable}</Notice>
+          )}
+          {!demo && live.loading && (
+            <Notice>Consultando contratos y Settings…</Notice>
+          )}
+          {!demo && live.error && (
+            <Notice kind="warning">
+              {live.error}
+              <button
+                className="text-button"
+                disabled={live.busy}
+                onClick={() => void live.refresh()}
+              >
+                Actualizar estado
+              </button>
+            </Notice>
+          )}
+          {!demo && live.progress && <Notice>{live.progress}</Notice>}
+          {!demo && live.ready && !live.settings && (
+            <Notice>
+              No se pudo leer Settings. Podés usar las salidas que no requieren
+              esa configuración; la creación y el arbitraje no están
+              disponibles.
             </Notice>
           )}
           {children}

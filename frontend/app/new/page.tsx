@@ -19,7 +19,7 @@ import { DEMO_CLIENT, DEMO_FREELANCER } from "@/lib/demo";
 const futureDate = (days: number) =>
   new Date(Date.now() + days * DAY).toISOString().slice(0, 10);
 export default function NewProposal() {
-  const { demo, identity } = useApp();
+  const { demo, identity, config, live } = useApp();
   const [title, setTitle] = useState(""),
     [client, setClient] = useState(""),
     [freelancer, setFreelancer] = useState("");
@@ -39,9 +39,11 @@ export default function NewProposal() {
     currency === "ADA"
       ? { policy: "", name: "", decimals: 6 }
       : {
-          policy: policy || (demo ? "d".repeat(56) : ""),
-          name: assetName,
-          decimals,
+          policy: demo
+            ? policy || "d".repeat(56)
+            : (config?.deployment?.tUSDPolicy ?? ""),
+          name: demo ? assetName : "74555344",
+          decimals: demo ? decimals : 0,
         };
   function update(index: number, field: string, value: string) {
     setLink("");
@@ -198,6 +200,7 @@ export default function NewProposal() {
                 <label>
                   Policy ID del token
                   <input
+                    readOnly={!demo}
                     required={!demo}
                     pattern="[a-f0-9]{56}"
                     maxLength={56}
@@ -206,7 +209,7 @@ export default function NewProposal() {
                         ? "Token de ejemplo de la demo"
                         : "56 caracteres hexadecimales"
                     }
-                    value={policy}
+                    value={demo ? policy : asset.policy}
                     onChange={(e) => setPolicy(e.target.value)}
                   />
                 </label>
@@ -217,7 +220,8 @@ export default function NewProposal() {
                       required
                       maxLength={64}
                       pattern="([a-f0-9]{2})*"
-                      value={assetName}
+                      readOnly={!demo}
+                      value={asset.name}
                       onChange={(e) => setAssetName(e.target.value)}
                     />
                   </label>
@@ -228,13 +232,15 @@ export default function NewProposal() {
                       type="number"
                       min={0}
                       max={12}
-                      value={decimals}
+                      readOnly={!demo}
+                      value={asset.decimals}
                       onChange={(e) => setDecimals(Number(e.target.value))}
                     />
                   </label>
                 </div>
                 <small>
-                  tUSD es un token de demostración, sin valor monetario real.
+                  tUSD es un token de prueba sin valor real. En la red se usan
+                  unidades enteras del token desplegado.
                 </small>
               </div>
             )}
@@ -350,8 +356,14 @@ export default function NewProposal() {
               </dd>
             </div>
             <div>
-              <dt>Comisión de referencia</dt>
-              <dd>1,5%</dd>
+              <dt>{demo ? "Comisión de referencia" : "Comisión actual"}</dt>
+              <dd>
+                {demo
+                  ? "1,5%"
+                  : live.settings
+                    ? `${Number(live.settings.feeBps) / 100}%`
+                    : "Se lee al conectar"}
+              </dd>
             </div>
           </dl>
           <p className="small-note">

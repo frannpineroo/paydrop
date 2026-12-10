@@ -21,12 +21,16 @@ export function ActionButtons({
   role,
   now,
   onAction,
+  disabled = false,
+  acceptanceBlocked = false,
 }: {
   contract: Contract;
   index?: number;
   role: Role;
   now: number;
   onAction: (action: Action) => void;
+  disabled?: boolean;
+  acceptanceBlocked?: boolean;
 }) {
   const actions = allowedActions(
     contract,
@@ -39,6 +43,7 @@ export function ActionButtons({
       {actions.map((action) => (
         <button
           key={action}
+          disabled={disabled || (action === "Accept" && acceptanceBlocked)}
           className={`button ${action === "Dispute" || action === "Withdraw" ? "button-secondary" : "button-primary"}`}
           onClick={() => onAction(action)}
         >
@@ -48,7 +53,13 @@ export function ActionButtons({
     </div>
   );
 }
-export function MilestoneList({ contract: c }: { contract: Contract }) {
+export function MilestoneList({
+  contract: c,
+  acceptanceBlocked = false,
+}: {
+  contract: Contract;
+  acceptanceBlocked?: boolean;
+}) {
   const app = useApp();
   const [selected, setSelected] = useState<{
     action: Action;
@@ -75,6 +86,13 @@ export function MilestoneList({ contract: c }: { contract: Contract }) {
         contract={c}
         role={role}
         now={app.now}
+        disabled={
+          !app.demo &&
+          (app.live.busy ||
+            app.live.pendingTokens.includes(c.token) ||
+            !app.live.ready)
+        }
+        acceptanceBlocked={!app.demo && (!c.termsVerified || acceptanceBlocked)}
         onAction={(a) => open(a)}
       />
       <div className="milestone-list">
@@ -134,12 +152,17 @@ export function MilestoneList({ contract: c }: { contract: Contract }) {
                     al freelancer después de comisiones
                   </p>
                 )}
-                {app.demo && (
+                {(app.demo || app.live.ready) && (
                   <ActionButtons
                     contract={c}
                     index={i}
                     role={role}
                     now={app.now}
+                    disabled={
+                      !app.demo &&
+                      (app.live.busy ||
+                        app.live.pendingTokens.includes(c.token))
+                    }
                     onAction={(a) => open(a, i)}
                   />
                 )}
@@ -167,8 +190,9 @@ export function MilestoneList({ contract: c }: { contract: Contract }) {
               : c.milestones[selected.index].title}
           </p>
           <Notice>
-            Esta acción modifica sólo los datos locales de la demo. No se firma
-            ni envía una transacción.
+            {app.demo
+              ? "Esta acción modifica sólo los datos locales de la demo. No se firma ni envía una transacción."
+              : `La acción se enviará a ${app.config?.network}. Confirmá los importes y costos de red en tu wallet.`}
           </Notice>
           {["Approve", "ClaimTimeout"].includes(selected.action) &&
             selected.index !== undefined && (
@@ -189,7 +213,11 @@ export function MilestoneList({ contract: c }: { contract: Contract }) {
               </div>
             )}
           {selected.action === "Withdraw" && (
-            <p>Se simulará el reembolso completo y se cerrará este contrato.</p>
+            <p>
+              {app.demo
+                ? "Se simulará el reembolso completo y se cerrará este contrato."
+                : "Se devolverá el depósito completo al cliente y se quemará el token del contrato."}
+            </p>
           )}
           {selected.action === "DisputeTimeout" && (
             <p>
@@ -213,10 +241,10 @@ export function MilestoneList({ contract: c }: { contract: Contract }) {
             </p>
           ) : (
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
                 try {
-                  app.act(c.token, selected.action, selected.index, note);
+                  await app.act(c.token, selected.action, selected.index, note);
                   setSelected(undefined);
                 } catch (e) {
                   setError(errorMessage(e));
@@ -243,6 +271,13 @@ export function MilestoneList({ contract: c }: { contract: Contract }) {
                   />
                 </label>
               )}
+              {selected.action === "Accept" && !app.demo && (
+                <label className="checkbox-label">
+                  <input type="checkbox" required />
+                  Revisé que las partes, hitos, moneda, montos y fechas
+                  coinciden con lo acordado.
+                </label>
+              )}
               {error && <Notice kind="warning">{error}</Notice>}
               <div className="modal-actions">
                 <button
@@ -252,8 +287,13 @@ export function MilestoneList({ contract: c }: { contract: Contract }) {
                 >
                   Volver
                 </button>
-                <button className="button button-primary" type="submit">
-                  Simular: {actionText[selected.action].toLowerCase()}
+                <button
+                  className="button button-primary"
+                  type="submit"
+                  disabled={app.live.busy}
+                >
+                  {app.demo ? "Simular: " : "Firmar: "}
+                  {actionText[selected.action].toLowerCase()}
                 </button>
               </div>
             </form>

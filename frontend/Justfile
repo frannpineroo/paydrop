@@ -7,7 +7,7 @@ _library:
 build: _library _install
     @npm run build
 
-test: _install
+test: _library _install
     @npm run test
 
 dev: _library _install

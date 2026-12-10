@@ -3048,6 +3048,41 @@ textarea {
     display: none;
   }
 }
+.cosign-workspace {
+  margin-top: 28px;
+}
+.signer-selection {
+  margin: 24px 0;
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.signer-selection legend {
+  color: var(--muted);
+  font-size: 14px;
+}
+.transaction-outputs {
+  margin: 22px 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.transaction-outputs summary {
+  cursor: pointer;
+  color: var(--ink);
+}
+.transaction-outputs > div {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: 16px;
+}
+.cosign-workspace .detail-list dd {
+  max-width: 65%;
+}
+.contract-token > .button + .button {
+  margin-top: 10px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

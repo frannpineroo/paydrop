@@ -19,15 +19,10 @@ import {
   type Role,
 } from "@/lib/model";
 import { validateProposal } from "@/lib/proposal";
+import type { PublicConfig } from "@/lib/live";
+import { useLive } from "./use-live";
 
 const STORAGE = "paydrop.demo.v1";
-type Config = {
-  network: string;
-  local: boolean;
-  providerReady: boolean;
-  escrowSdkReady: boolean;
-  transactionsEnabled: boolean;
-};
 type AppState = {
   demo: boolean;
   setDemo: (value: boolean) => void;
@@ -37,18 +32,19 @@ type AppState = {
   contracts: Contract[];
   loaded: boolean;
   now: number;
-  config?: Config;
+  config?: PublicConfig;
   configError: boolean;
-  deposit: (proposal: Proposal) => string;
+  deposit: (proposal: Proposal) => Promise<string>;
   act: (
     token: string,
     action: Action,
     index?: number,
     note?: string,
     percent?: number,
-  ) => void;
+  ) => Promise<void>;
   roleFor: (contract: Contract) => Role;
   reset: () => void;
+  live: ReturnType<typeof useLive>;
 };
 const Context = createContext<AppState | null>(null);
 export function useApp() {
@@ -58,15 +54,16 @@ export function useApp() {
 }
 
 function AppStateProvider({ children }: { children: ReactNode }) {
-  const { connected, address } = useWallet();
+  const { connected, address, wallet } = useWallet();
   const [demo, setDemo] = useState(true);
   const [demoRole, setDemoRole] =
     useState<Exclude<Role, "visitor">>("freelancer");
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [now, setNow] = useState(Date.now());
-  const [config, setConfig] = useState<Config>();
+  const [config, setConfig] = useState<PublicConfig>();
   const [configError, setConfigError] = useState(false);
+  const live = useLive(!demo && connected, wallet, address, config);
   useEffect(() => {
     let saved: Contract[] | undefined;
     try {
@@ -148,16 +145,16 @@ function AppStateProvider({ children }: { children: ReactNode }) {
   const roleFor = (c: Contract): Role =>
     demo
       ? demoRole
-      : identity === c.client
-        ? "client"
-        : identity === c.freelancer
-          ? "freelancer"
+      : live.partyRole(c) !== "visitor"
+        ? live.partyRole(c)
+        : live.arbiter
+          ? "arbiter"
           : "visitor";
-  function deposit(proposal: Proposal) {
-    if (!demo)
-      throw new Error(
-        "El depósito real requiere la integración del contrato de escrow.",
-      );
+  async function deposit(proposal: Proposal) {
+    if (!demo) {
+      validateProposal(proposal);
+      return live.deposit(proposal);
+    }
     validateProposal(proposal);
     if (proposal.milestones.some((m) => m.deadline <= Date.now()))
       throw new Error("Las fechas de entrega deben estar en el futuro.");
@@ -187,17 +184,17 @@ function AppStateProvider({ children }: { children: ReactNode }) {
     ]);
     return token;
   }
-  function act(
+  async function act(
     token: string,
     action: Action,
     index?: number,
     note = "",
     percent = 50,
   ) {
-    if (!demo)
-      throw new Error(
-        "Las operaciones reales están pendientes de integración.",
-      );
+    if (!demo) {
+      await live.act(token, action, index, note);
+      return;
+    }
     const original = contracts.find((c) => c.token === token);
     if (!original) throw new Error("No se encontró el contrato.");
     if (
@@ -273,8 +270,10 @@ function AppStateProvider({ children }: { children: ReactNode }) {
         demoRole,
         setDemoRole,
         identity,
-        contracts: demo ? contracts : [],
-        loaded,
+        contracts: demo ? contracts : live.contracts,
+        loaded: demo
+          ? loaded
+          : (Boolean(config) || configError) && !live.loading,
         now,
         config,
         configError,
@@ -282,6 +281,7 @@ function AppStateProvider({ children }: { children: ReactNode }) {
         act,
         roleFor,
         reset: () => setContracts(demoContracts()),
+        live,
       }}
     >
       {children}

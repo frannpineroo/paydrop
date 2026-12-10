@@ -286,6 +286,8 @@ type ActPlan = {
   next: EscrowDatum | null;
   /** Addresses whose payment keys must sign. */
   signers: string[];
+  /** Required arbiter keys for signatures collected in separate wallets. */
+  signerHashes?: string[];
   from?: number;
   until?: number;
   /** Payouts need the Settings reference input. */
@@ -460,9 +462,14 @@ export class PaydropContract {
    */
   async history(tokenName: string): Promise<HistoryEntry[]> {
     const unit = this.script.policyId + tokenName;
-    const txs: { tx_hash: string; block_time: number }[] = await this.provider.get(
-      `assets/${unit}/transactions?order=asc`,
-    );
+    const txs: { tx_hash: string; block_time: number }[] = [];
+    for (let page = 1; ; page++) {
+      const batch: { tx_hash: string; block_time: number }[] = await this.provider.get(
+        `assets/${unit}/transactions?order=asc&count=100&page=${page}`,
+      );
+      txs.push(...batch);
+      if (batch.length < 100) break;
+    }
     const entries: HistoryEntry[] = [];
     for (const tx of txs) {
       let meta: unknown;
@@ -538,7 +545,7 @@ export class PaydropContract {
       ),
     );
     if (settings) parts.push(referenceInput({ utxo: settings.utxo, label: "settings" }));
-    const keys = new Set(plan.signers.map(keyHashOf));
+    const keys = new Set([...plan.signers.map(keyHashOf), ...(plan.signerHashes ?? [])]);
     for (const k of keys) parts.push(guard.pubKey({ keyHash: k }));
     if (plan.from !== undefined || plan.until !== undefined) {
       parts.push(validity({ from: plan.from, until: plan.until }));
@@ -666,6 +673,19 @@ export class PaydropContract {
       },
       { coSigners },
     );
+  }
+
+  /** Build once, then exchange partialTx between arbiters. Does not sign. */
+  async resolveUnsigned(ref: EscrowRef, i: number, toFreelancer: bigint, note: string, arbiterKeyHashes: string[]): Promise<BuiltTx> {
+    const { config } = await this.config();
+    const hashes = [...new Set(arbiterKeyHashes)];
+    if (hashes.length < Number(config.arbiterThreshold) || hashes.some(hash => !config.arbiters.includes(hash))) {
+      throw new Error("Choose a quorum of current Settings arbiters");
+    }
+    const v = await this.view(ref);
+    return this.act(v, { action: { kind: "Resolve", i, toFreelancer },
+      next: setStatus(v.datum, i, { kind: "Resolved" }), signers: [], signerHashes: hashes,
+      needsSettings: true, meta: resolveMetadata(i, note) });
   }
 
   /** Either party takes the 50/50 exit once the arbiters' time is up. */

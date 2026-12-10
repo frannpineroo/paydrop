@@ -24,23 +24,49 @@ permite recorrer cliente, freelancer y árbitro; el estado persiste en localStor
 Al conectar una wallet se cambia al modo real y se ocultan los contratos demo.
 La demo no genera transacciones, firmas, hashes de transacción ni fondos reales.
 
-## Estado de integración
+## Integración con Paydrop
 
-La tarea 9 se desarrolló en paralelo con las tareas 1–8. Los builders
-`PaydropContract` aparecieron durante esta implementación, pero no hay un
-despliegue de escrow disponible y la interfaz todavía no está enlazada a esos
-builders. Por eso las consultas y operaciones reales, el depósito y la
-exportación/importación de transacciones de arbitraje están bloqueados.
-Los botones de demo no acreditan ejecución on-chain.
+La interfaz consume exclusivamente la raíz de `paydrop-offchain`. El servidor
+lee `deployments/<red>.json`, comprueba la red y deriva los scripts desde el
+blueprint del paquete: si faltan o no coinciden, las operaciones quedan
+inhabilitadas y la demo continúa disponible.
 
-`/api/config` comprueba la disponibilidad del SDK sin exponer secretos.
-`lib/provider.ts` ofrece lecturas Mesh mediante el proxy, y bloquea envíos.
-Para completar la integración: conectar las vistas a los tipos, codecs y métodos
-de la tarea 6 por la raíz del paquete `paydrop-offchain`; cargar el despliegue de
-la tarea 8; usar `find/listFor/history` y Settings para estado/roles; verificar los
-términos y su hash con la propuesta original antes de `Accept`; construir una
-sola resolución y usar `partialTx/addWitnesses` para las cofirmas del panel.
-La comparación actual de `/p` se limita a depósitos locales de la demo.
+Al conectar una wallet se consultan los contratos y el Settings actual. El rol
+se obtiene de la credencial de pago de la wallet y, para arbitraje, del panel de
+Settings. Los títulos, pruebas y motivos se recuperan de la metadata 8463;
+antes de aceptar se comprueba el hash de los términos. El link compartido del
+contrato conserva la propuesta original en el fragmento para compararla con
+las partes, montos, fechas y términos depositados.
+
+Depósito, aceptación, retiro, entrega, aprobación, reclamo por plazo, disputa,
+reparto por timeout, reembolso y cierre usan los builders del SDK. Se solicita
+la firma CIP-30 y se envía el CBOR firmado mediante el proxy. La app no firma
+por el usuario. Un envío no se presenta como confirmado: se vuelve a consultar
+la cadena y se bloquean acciones repetidas mientras su UTxO no cambia.
+
+Los contratos activos se consultan en cadena; los identificadores visitados se
+recuerdan localmente por wallet y policy para volver a consultar contratos
+cerrados. No hay backend, base de datos ni un índice global de acuerdos cerrados.
+Los pagos de disputas no se deducen del estado `Resolved`; cuando su importe no
+está disponible, el resumen de pagos remite a la actividad en vez de inventarlo.
+ADA se muestra con seis decimales. El tUSD desplegado no tiene metadata de
+decimales: se muestran unidades enteras y el formulario usa su policy real.
+
+### Firmas de arbitraje
+
+1. El árbitro financiador elige un quórum del panel actual y construye una
+   resolución mediante `resolveUnsigned`, sin firmar automáticamente.
+2. Revisa destinos, reparto y costo de red, agrega su firma y copia el paquete.
+3. El siguiente árbitro importa el paquete en su navegador/wallet, lo revisa,
+   agrega su firma y devuelve el paquete actualizado.
+4. El financiador importa el paquete devuelto y envía cuando no falten firmas.
+
+La importación conserva el mismo hash del cuerpo; comprueba UTxO, Settings,
+redeemer, metadata, datum continuo, fondos restantes y pagos. Rechaza acciones
+adicionales y paquetes externos que gasten UTxOs de la wallet que los recibe.
+El financiador debe conservar su sesión de construcción mientras se recogen
+las firmas. Si vence el rango de validez o cambia Settings/el UTxO, se debe
+construir una nueva resolución. La demo no produce CBOR ni firmas.
 
 Mesh React usa una dependencia transitiva `libsodium-wrappers-sumo` 0.7.x.
 La publicación 0.7.16 importa un archivo ESM ausente; `overrides` fija sólo esa
@@ -51,15 +77,16 @@ rama en 0.7.15. Las dependencias 0.8.x de Mesh Core 2.0.1 no se modifican.
 La app lee `CARDANO_NETWORK` e `INDEXER_URL` del `.env` raíz sin modificarlos.
 La red por defecto si no hay valor es `preprod`. Si `INDEXER_URL` está vacío,
 usa el proveedor público Demeter con `DEMETER_API_KEY`, guardada en
-`frontend/.env.local`, `.env.local` raíz o en el entorno del servidor. Nunca usar
+`frontend/.env.local`, `.env.local` raíz, `off-chain/.env.local` o en el entorno del servidor. Nunca usar
 `NEXT_PUBLIC_` para claves. No se necesita mnemonic: las firmas pertenecen a la
 wallet CIP-30 del usuario. Con un proveedor ausente la app sigue funcionando en
-demo. `/api/chain/[...path]` admite sólo consultas de lectura conocidas y no
-reenvía errores o cabeceras que puedan contener la URL secreta de Demeter.
+demo. `/api/chain/[...path]` admite consultas conocidas y operaciones de evaluación/envío
+desde el mismo origen. No reenvía errores o cabeceras con la URL secreta de Demeter.
 
 Wallets: Lace y Eternl mediante CIP-30. `networkId=0` no distingue preview de
 preprod; el usuario debe elegir la red correcta también en la extensión.
-No se considera a un usuario árbitro real sin verificar Settings.
+La pausa sólo bloquea la creación. Las salidas existentes siguen disponibles.
+Con INDEXER_URL activo se requiere un despliegue devnet propio; nunca se reutiliza el de preprod.
 
 ## Comandos del componente
 
@@ -72,7 +99,9 @@ just -f frontend/Justfile clean
 
 Los targets `build` y `dev` preparan la dependencia local off-chain antes de
 compilar o iniciar la app. Los tests de propuesta y de acciones están escritos,
-pero no se ejecutaron durante la implementación.
+pero no se ejecutaron durante la implementación. También se escribieron casos de
+metadata/hash, identificación del activo y quórum de resolución. La firma con
+wallets y el recorrido manual en preprod quedan pendientes de validación.
 
 Dirección visual: grafito `#1b1d20`, superficies carbón `#24272b`, bordes
 `#3a3e44`, texto claro `#f0f1f2` y acento azul grisáceo `#b4c0c8` usado con

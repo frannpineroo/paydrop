@@ -1,21 +1,13 @@
-import { connection } from "@/lib/server-config";
-import * as sdk from "paydrop-offchain";
-
+import { publicConfig } from "@/lib/server-config";
 export const dynamic = "force-dynamic";
-export function GET() {
+export async function GET() {
   try {
-    const config = connection();
-    return Response.json({
-      network: config.network,
-      local: config.local,
-      providerReady: Boolean(config.upstream),
-      escrowSdkReady: Reflect.has(sdk, "PaydropContract"),
-      // Task 9 is a UI foundation until the escrow builders/deployment land.
-      transactionsEnabled: false,
+    return Response.json(await publicConfig(), {
+      headers: { "Cache-Control": "no-store" },
     });
   } catch {
     return Response.json(
-      { error: "Revisá CARDANO_NETWORK en el .env raíz." },
+      { error: "No pudimos leer la configuración de red." },
       { status: 503 },
     );
   }

@@ -6,7 +6,7 @@ import { useApp } from "@/components/providers";
 import { Icon } from "@/components/icons";
 import { Empty, Notice } from "@/components/ui";
 import { ProposalMismatch } from "@/components/proposal-review";
-import { decodeProposal } from "@/lib/proposal";
+import { decodeProposal, encodeProposal } from "@/lib/proposal";
 import {
   DAY,
   date,
@@ -30,7 +30,9 @@ export default function ProposalPage() {
       setError("");
       setAgreed(false);
       try {
-        setProposal(decodeProposal(window.location.hash.slice(1)));
+        const p = decodeProposal(window.location.hash.slice(1));
+        setProposal(p);
+        if (!p.client.startsWith("demo:")) app.setDemo(false);
       } catch (e) {
         setProposal(undefined);
         setError(errorMessage(e));
@@ -159,7 +161,11 @@ export default function ProposalPage() {
           </section>
           {matches.length > 0 && (
             <section className="panel form-panel">
-              <h2>Comparar con un depósito de la demo</h2>
+              <h2>
+                {app.demo
+                  ? "Comparar con un depósito de la demo"
+                  : "Comparar con un contrato depositado"}
+              </h2>
               <p className="muted">
                 Antes de aceptar, verificá el acuerdo completo.
               </p>
@@ -201,8 +207,14 @@ export default function ProposalPage() {
               <dd>{p.reviewPeriod / DAY} días</dd>
             </div>
             <div>
-              <dt>Comisión demo</dt>
-              <dd>1,5%</dd>
+              <dt>{app.demo ? "Comisión demo" : "Comisión de Settings"}</dt>
+              <dd>
+                {app.demo
+                  ? "1,5%"
+                  : app.live.settings
+                    ? `${Number(app.live.settings.feeBps) / 100}%`
+                    : "Conectá tu wallet"}
+              </dd>
             </div>
           </dl>
           <p className="small-note">
@@ -222,8 +234,9 @@ export default function ProposalPage() {
           )}
           {!app.demo && (
             <Notice>
-              El depósito real estará disponible al integrar los builders de
-              escrow y el despliegue. Podés recorrer el flujo en modo demo.
+              {app.live.ready
+                ? `Depósito en ${app.config?.network}. Revisá los costos de red en la wallet antes de firmar.`
+                : "Conectá la wallet del cliente para depositar en la red configurada."}
             </Notice>
           )}
           <label className="checkbox-label">
@@ -237,12 +250,21 @@ export default function ProposalPage() {
           {error && <Notice kind="warning">{error}</Notice>}
           <button
             className="button button-primary full"
-            disabled={!agreed || expired || !app.demo}
-            onClick={() => {
+            disabled={
+              !agreed ||
+              expired ||
+              app.live.busy ||
+              (!app.demo &&
+                (!app.live.ready ||
+                  !app.live.settings ||
+                  app.identity !== p.client ||
+                  Boolean(app.live.settings?.pauseProtocol)))
+            }
+            onClick={async () => {
               try {
-                app.setDemoRole("client");
-                const token = app.deposit(p);
-                router.push(`/c/${token}`);
+                if (app.demo) app.setDemoRole("client");
+                const token = await app.deposit(p);
+                router.push(`/c/${token}#${encodeProposal(p)}`);
               } catch (e) {
                 setError(errorMessage(e));
               }
@@ -254,7 +276,7 @@ export default function ProposalPage() {
           <p className="summary-footnote">
             {app.demo
               ? "No se solicitará una firma ni se moverán fondos."
-              : "Las operaciones reales aún no están habilitadas."}
+              : "El depósito requiere una firma y costos de red."}
           </p>
         </aside>
       </div>

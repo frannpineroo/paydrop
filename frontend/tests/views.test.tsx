@@ -32,6 +32,23 @@ describe("proposal review", () => {
   });
 });
 describe("contract actions", () => {
+  it("blocks acceptance while deposited terms cannot be verified", () => {
+    const c = demoContracts(now)[1];
+    render(
+      <ActionButtons
+        contract={c}
+        role="freelancer"
+        now={now}
+        acceptanceBlocked
+        onAction={() => {}}
+      />,
+    );
+    expect(
+      screen
+        .getByRole("button", { name: "Aceptar contrato" })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+  });
   it("only shows approval and dispute to the client during review", () => {
     const c = demoContracts(now)[0];
     const { rerender } = render(
