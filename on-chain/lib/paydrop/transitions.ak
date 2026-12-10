@@ -1,14 +1,18 @@
 //// Spend rules of the escrow (spec §5.4): one function per `EscrowAction`.
 
+use aiken/collection/list
+use cardano/address.{Address}
 use cardano/assets.{PolicyId}
+use contracts_library/smart_wallet/checks.{members_signed} as wallet_checks
 use cardano/transaction.{OutputReference, Transaction}
 use paydrop/checks.{
-  burns, continuing_ok, lower_bound, milestone, own_input, paid_at_least,
+  burns, continuing_ok, fee_of, lower_bound, milestone, own_input, paid_at_least,
   set_status, signed_by, single_script_input, thread_token, total, upper_bound,
 }
 use paydrop/types.{
-  Accept, Deliver, Delivered, EscrowAction, EscrowDatum, PaydropConfig, Pending,
-  Refund, Refunded, Withdraw,
+  Accept, Approve, ClaimTimeout, Close, Deliver, Delivered, Dispute,
+  DisputeTimeout, Disputed, EscrowAction, EscrowDatum, Paid, PaydropConfig,
+  Pending, Refund, Refunded, Resolve, Resolved, Withdraw,
 }
 
 /// Validate spending the contract UTxO at `own_ref` with datum `d`.
@@ -40,6 +44,33 @@ pub fn validate_spend(
   }
   let pays = fn(addr, qty) {
     paid_at_least(tx.outputs, addr, d.asset_policy, d.asset_name, qty)
+  }
+  // Every recipient gets at least its due; dues to the same address add up
+  // (e.g. when the fee address is also the freelancer's).
+  let pays_all = fn(dues: Pairs<Address, Int>) {
+    list.all(
+      dues,
+      fn(due) {
+        let combined =
+          list.foldl(
+            dues,
+            0,
+            fn(other, acc) {
+              if other.1st == due.1st {
+                acc + other.2nd
+              } else {
+                acc
+              }
+            },
+          )
+        pays(due.1st, combined)
+      },
+    )
+  }
+  // Milestone payout to the freelancer: `amount − fee`, fee to the fee address.
+  let pays_freelancer = fn(config: PaydropConfig, amount: Int) {
+    let f = fee_of(amount, d.fee_bps)
+    pays_all([Pair(d.freelancer, amount - f), Pair(config.fee_address, f)])
   }
   when r is {
     Accept -> and {
@@ -74,10 +105,89 @@ pub fn validate_spend(
         continues(set_status(d, i, Refunded), m.amount),
       }
     }
-    _ -> {
-      // Payout actions arrive with Task 4.
-      let _config = config_reader()
-      False
+    Approve { i } -> {
+      let m = milestone(d, i)
+      expect Delivered { .. } = m.status
+      and {
+        signed_by(tx, d.client),
+        pays_freelancer(config_reader(), m.amount),
+        continues(set_status(d, i, Paid), m.amount),
+      }
     }
+    ClaimTimeout { i } -> {
+      let m = milestone(d, i)
+      expect Delivered { at } = m.status
+      and {
+        signed_by(tx, d.freelancer),
+        lower_bound(tx) > at + d.review_period,
+        pays_freelancer(config_reader(), m.amount),
+        continues(set_status(d, i, Paid), m.amount),
+      }
+    }
+    Dispute { i } -> {
+      let m = milestone(d, i)
+      expect Delivered { at } = m.status
+      let ub = upper_bound(tx)
+      and {
+        signed_by(tx, d.client),
+        ub <= at + d.review_period,
+        continues(set_status(d, i, Disputed { at: ub }), 0),
+      }
+    }
+    Resolve { i, to_freelancer } -> {
+      let m = milestone(d, i)
+      expect Disputed { .. } = m.status
+      let config = config_reader()
+      let df = fee_of(m.amount, d.dispute_fee_bps)
+      let f = fee_of(to_freelancer, d.fee_bps)
+      and {
+        members_signed(
+          config.arbiters,
+          config.arbiter_threshold,
+          tx.extra_signatories,
+        ),
+        0 <= to_freelancer,
+        to_freelancer <= m.amount - df,
+        pays_all(
+          [
+            Pair(d.freelancer, to_freelancer - f),
+            Pair(d.client, m.amount - df - to_freelancer),
+            Pair(config.fee_address, df + f),
+          ],
+        ),
+        continues(set_status(d, i, Resolved), m.amount),
+      }
+    }
+    DisputeTimeout { i } -> {
+      let m = milestone(d, i)
+      expect Disputed { at } = m.status
+      let h = m.amount / 2
+      let f = fee_of(h, d.fee_bps)
+      and {
+        signed_by(tx, d.client) || signed_by(tx, d.freelancer),
+        lower_bound(tx) > at + d.dispute_timeout,
+        pays_all(
+          [
+            Pair(d.freelancer, h - f),
+            Pair(d.client, m.amount - h),
+            Pair(config_reader().fee_address, f),
+          ],
+        ),
+        continues(set_status(d, i, Resolved), m.amount),
+      }
+    }
+    Close -> and {
+        signed_by(tx, d.client),
+        list.all(
+          d.milestones,
+          fn(m) {
+            when m.status is {
+              Paid | Refunded | Resolved -> True
+              _ -> False
+            }
+          },
+        ),
+        burns(tx, own_policy, token),
+      }
   }
 }
