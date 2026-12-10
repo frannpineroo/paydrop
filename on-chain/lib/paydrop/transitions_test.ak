@@ -3,16 +3,15 @@ use cardano/assets.{from_asset, from_lovelace}
 use cardano/transaction.{Input, Output, Transaction}
 use paydrop/fixtures.{
   accepted_datum, arbiter1, arbiter2, arbiter3, client_key, escrow_input,
-  escrow_ref, freelancer_key, mock_client, mock_config, mock_datum,
-  mock_fee_address, mock_freelancer, own_policy, pay, spend_tx, stranger_key,
-  thread_name, with_status,
+  escrow_output, escrow_ref, freelancer_key, mock_client, mock_config,
+  mock_datum, mock_fee_address, mock_freelancer, own_policy, pay, spend_tx,
+  stranger_key, thread_name, with_status,
 }
 use paydrop/transitions.{validate_spend}
 use paydrop/types.{
   Accept, Approve, ClaimTimeout, Close, Deliver, Delivered, Dispute,
   DisputeTimeout, Disputed, EscrowAction, EscrowDatum, Milestone, Paid,
-  PaydropConfig, Pending, Refund, Refunded, Resolve, Resolved, Status,
-  Withdraw,
+  PaydropConfig, Pending, Refund, Refunded, Resolve, Resolved, Status, Withdraw,
 }
 
 pub fn run_with(paused: Bool, d: EscrowDatum, r: EscrowAction, tx: Transaction) {
@@ -73,6 +72,31 @@ test withdraw_underpaid() fail {
 
 test withdraw_without_burn() fail {
   run(mock_datum(), Withdraw, withdraw_tx(mock_datum(), 3000, 0))
+}
+
+/// Milestone 0 was refunded before Accept: only milestone 1 (2000) is left.
+fn refunded_first() -> EscrowDatum {
+  with_status(mock_datum(), 0, Refunded)
+}
+
+test withdraw_after_refund_ok() {
+  run(refunded_first(), Withdraw, withdraw_tx(refunded_first(), 2000, -1))
+}
+
+test withdraw_after_refund_underpaid() fail {
+  run(refunded_first(), Withdraw, withdraw_tx(refunded_first(), 1999, -1))
+}
+
+test withdraw_with_continuing_output() fail {
+  let tx = withdraw_tx(mock_datum(), 3000, -1)
+  run(
+    mock_datum(),
+    Withdraw,
+    Transaction {
+      ..tx,
+      outputs: [escrow_output(mock_datum(), 0), ..tx.outputs],
+    },
+  )
 }
 
 test withdraw_by_freelancer() fail {
@@ -342,7 +366,16 @@ fn payout_tx(
   lo: Int,
   signers: List<ByteArray>,
 ) -> Transaction {
-  spend_tx(d, 3000, with_status(d, 0, next), 2000, payouts, lo, lo + 1000, signers)
+  spend_tx(
+    d,
+    3000,
+    with_status(d, 0, next),
+    2000,
+    payouts,
+    lo,
+    lo + 1000,
+    signers,
+  )
 }
 
 fn approve_payouts() -> List<Output> {
@@ -352,73 +385,159 @@ fn approve_payouts() -> List<Output> {
 // ---------------------------------- Approve -----------------------------------
 
 test approve_ok() {
-  run(delivered(), Approve { i: 0 }, payout_tx(delivered(), Paid, approve_payouts(), 70_000, [client_key]))
+  run(
+    delivered(),
+    Approve { i: 0 },
+    payout_tx(delivered(), Paid, approve_payouts(), 70_000, [client_key]),
+  )
 }
 
 test approve_short_fee() fail {
   let payouts = [pay(mock_freelancer(), 985), pay(mock_fee_address(), 14)]
-  run(delivered(), Approve { i: 0 }, payout_tx(delivered(), Paid, payouts, 70_000, [client_key]))
+  run(
+    delivered(),
+    Approve { i: 0 },
+    payout_tx(delivered(), Paid, payouts, 70_000, [client_key]),
+  )
 }
 
 test approve_short_freelancer() fail {
   let payouts = [pay(mock_freelancer(), 984), pay(mock_fee_address(), 15)]
-  run(delivered(), Approve { i: 0 }, payout_tx(delivered(), Paid, payouts, 70_000, [client_key]))
+  run(
+    delivered(),
+    Approve { i: 0 },
+    payout_tx(delivered(), Paid, payouts, 70_000, [client_key]),
+  )
 }
 
 test approve_by_freelancer() fail {
-  run(delivered(), Approve { i: 0 }, payout_tx(delivered(), Paid, approve_payouts(), 70_000, [freelancer_key]))
+  run(
+    delivered(),
+    Approve { i: 0 },
+    payout_tx(delivered(), Paid, approve_payouts(), 70_000, [freelancer_key]),
+  )
 }
 
 test approve_pending() fail {
   let d = accepted_datum()
-  run(d, Approve { i: 0 }, payout_tx(d, Paid, approve_payouts(), 70_000, [client_key]))
+  run(
+    d,
+    Approve { i: 0 },
+    payout_tx(d, Paid, approve_payouts(), 70_000, [client_key]),
+  )
 }
 
-fn fee_to_freelancer() -> PaydropConfig {
-  PaydropConfig { ..mock_config(False), fee_address: mock_freelancer() }
+fn fee_to_freelancer() -> EscrowDatum {
+  EscrowDatum { ..delivered(), fee_address: mock_freelancer() }
+}
+
+/// A Settings reader that must never be called (Settings closed or reshaped).
+fn no_settings() -> PaydropConfig {
+  fail @"Settings must not be read"
+}
+
+fn run_without_settings(
+  d: EscrowDatum,
+  r: EscrowAction,
+  tx: Transaction,
+) -> Bool {
+  validate_spend(no_settings, own_policy, d, r, escrow_ref(), tx)
 }
 
 test approve_fee_address_is_freelancer() {
-  validate_spend(
-    fee_to_freelancer,
-    own_policy,
-    delivered(),
+  run_without_settings(
+    fee_to_freelancer(),
     Approve { i: 0 },
-    escrow_ref(),
-    payout_tx(delivered(), Paid, [pay(mock_freelancer(), 1000)], 70_000, [client_key]),
+    payout_tx(
+      fee_to_freelancer(),
+      Paid,
+      [pay(mock_freelancer(), 1000)],
+      70_000,
+      [client_key],
+    ),
   )
 }
 
 test approve_fee_address_is_freelancer_short() fail {
-  validate_spend(
-    fee_to_freelancer,
-    own_policy,
+  run_without_settings(
+    fee_to_freelancer(),
+    Approve { i: 0 },
+    payout_tx(
+      fee_to_freelancer(),
+      Paid,
+      [pay(mock_freelancer(), 985)],
+      70_000,
+      [client_key],
+    ),
+  )
+}
+
+test approve_without_settings() {
+  run_without_settings(
     delivered(),
     Approve { i: 0 },
-    escrow_ref(),
-    payout_tx(delivered(), Paid, [pay(mock_freelancer(), 985)], 70_000, [client_key]),
+    payout_tx(delivered(), Paid, approve_payouts(), 70_000, [client_key]),
+  )
+}
+
+/// The fee goes to the datum's snapshot, not to whatever Settings says now.
+test approve_fee_to_other_address_fails() fail {
+  let payouts = [pay(mock_freelancer(), 985), pay(mock_client(), 15)]
+  run_without_settings(
+    delivered(),
+    Approve { i: 0 },
+    payout_tx(delivered(), Paid, payouts, 70_000, [client_key]),
   )
 }
 
 // -------------------------------- ClaimTimeout --------------------------------
 
+test claim_timeout_without_settings() {
+  run_without_settings(
+    delivered(),
+    ClaimTimeout { i: 0 },
+    payout_tx(delivered(), Paid, approve_payouts(), 60_001, [freelancer_key]),
+  )
+}
+
 test claim_timeout_ok() {
-  run(delivered(), ClaimTimeout { i: 0 }, payout_tx(delivered(), Paid, approve_payouts(), 60_001, [freelancer_key]))
+  run(
+    delivered(),
+    ClaimTimeout { i: 0 },
+    payout_tx(delivered(), Paid, approve_payouts(), 60_001, [freelancer_key]),
+  )
 }
 
 test claim_timeout_early() fail {
-  run(delivered(), ClaimTimeout { i: 0 }, payout_tx(delivered(), Paid, approve_payouts(), 60_000, [freelancer_key]))
+  run(
+    delivered(),
+    ClaimTimeout { i: 0 },
+    payout_tx(delivered(), Paid, approve_payouts(), 60_000, [freelancer_key]),
+  )
 }
 
 test claim_timeout_by_client() fail {
-  run(delivered(), ClaimTimeout { i: 0 }, payout_tx(delivered(), Paid, approve_payouts(), 60_001, [client_key]))
+  run(
+    delivered(),
+    ClaimTimeout { i: 0 },
+    payout_tx(delivered(), Paid, approve_payouts(), 60_001, [client_key]),
+  )
 }
 
 // ---------------------------------- Dispute -----------------------------------
 
 fn dispute_tx(hi: Int, signer: ByteArray) -> Transaction {
   let d = delivered()
-  spend_tx(d, 3000, with_status(d, 0, Disputed { at: hi }), 3000, [], hi - 1000, hi, [signer])
+  spend_tx(
+    d,
+    3000,
+    with_status(d, 0, Disputed { at: hi }),
+    3000,
+    [],
+    hi - 1000,
+    hi,
+    [signer],
+  )
 }
 
 test dispute_ok() {
@@ -438,43 +557,115 @@ test dispute_by_freelancer() fail {
 /// 70/30 of the 970 left after the 3% dispute fee: freelancer 679 (−10 fee),
 /// client 291, fee address 30 + 10.
 fn resolve_payouts() -> List<Output> {
-  [pay(mock_freelancer(), 669), pay(mock_client(), 291), pay(mock_fee_address(), 40)]
+  [
+    pay(mock_freelancer(), 669),
+    pay(mock_client(), 291),
+    pay(mock_fee_address(), 40),
+  ]
 }
 
 test resolve_ok_70_30() {
-  run(disputed(), Resolve { i: 0, to_freelancer: 679 }, payout_tx(disputed(), Resolved, resolve_payouts(), 70_000, [arbiter1, arbiter3]))
+  run(
+    disputed(),
+    Resolve { i: 0, to_freelancer: 679 },
+    payout_tx(
+      disputed(),
+      Resolved,
+      resolve_payouts(),
+      70_000,
+      [arbiter1, arbiter3],
+    ),
+  )
 }
 
 test resolve_all_to_client() {
   let payouts = [pay(mock_client(), 970), pay(mock_fee_address(), 30)]
-  run(disputed(), Resolve { i: 0, to_freelancer: 0 }, payout_tx(disputed(), Resolved, payouts, 70_000, [arbiter1, arbiter2]))
+  run(
+    disputed(),
+    Resolve { i: 0, to_freelancer: 0 },
+    payout_tx(disputed(), Resolved, payouts, 70_000, [arbiter1, arbiter2]),
+  )
 }
 
 test resolve_short_client() fail {
-  let payouts = [pay(mock_freelancer(), 669), pay(mock_client(), 290), pay(mock_fee_address(), 40)]
-  run(disputed(), Resolve { i: 0, to_freelancer: 679 }, payout_tx(disputed(), Resolved, payouts, 70_000, [arbiter1, arbiter2]))
+  let payouts = [
+    pay(mock_freelancer(), 669),
+    pay(mock_client(), 290),
+    pay(mock_fee_address(), 40),
+  ]
+  run(
+    disputed(),
+    Resolve { i: 0, to_freelancer: 679 },
+    payout_tx(disputed(), Resolved, payouts, 70_000, [arbiter1, arbiter2]),
+  )
+}
+
+test resolve_without_settings() fail {
+  run_without_settings(
+    disputed(),
+    Resolve { i: 0, to_freelancer: 679 },
+    payout_tx(
+      disputed(),
+      Resolved,
+      resolve_payouts(),
+      70_000,
+      [arbiter1, arbiter2],
+    ),
+  )
 }
 
 test resolve_one_arbiter() fail {
-  run(disputed(), Resolve { i: 0, to_freelancer: 679 }, payout_tx(disputed(), Resolved, resolve_payouts(), 70_000, [arbiter1]))
+  run(
+    disputed(),
+    Resolve { i: 0, to_freelancer: 679 },
+    payout_tx(disputed(), Resolved, resolve_payouts(), 70_000, [arbiter1]),
+  )
 }
 
 test resolve_duplicate_signer_counts_once() fail {
-  run(disputed(), Resolve { i: 0, to_freelancer: 679 }, payout_tx(disputed(), Resolved, resolve_payouts(), 70_000, [arbiter1, arbiter1]))
+  run(
+    disputed(),
+    Resolve { i: 0, to_freelancer: 679 },
+    payout_tx(
+      disputed(),
+      Resolved,
+      resolve_payouts(),
+      70_000,
+      [arbiter1, arbiter1],
+    ),
+  )
 }
 
 test resolve_overpay() fail {
   let payouts = [pay(mock_freelancer(), 957), pay(mock_fee_address(), 44)]
-  run(disputed(), Resolve { i: 0, to_freelancer: 971 }, payout_tx(disputed(), Resolved, payouts, 70_000, [arbiter1, arbiter2]))
+  run(
+    disputed(),
+    Resolve { i: 0, to_freelancer: 971 },
+    payout_tx(disputed(), Resolved, payouts, 70_000, [arbiter1, arbiter2]),
+  )
 }
 
 test resolve_negative() fail {
   let payouts = [pay(mock_client(), 971), pay(mock_fee_address(), 30)]
-  run(disputed(), Resolve { i: 0, to_freelancer: -1 }, payout_tx(disputed(), Resolved, payouts, 70_000, [arbiter1, arbiter2]))
+  run(
+    disputed(),
+    Resolve { i: 0, to_freelancer: -1 },
+    payout_tx(disputed(), Resolved, payouts, 70_000, [arbiter1, arbiter2]),
+  )
 }
 
 test resolve_not_disputed() fail {
-  run(delivered(), Resolve { i: 0, to_freelancer: 679 }, payout_tx(delivered(), Resolved, resolve_payouts(), 70_000, [arbiter1, arbiter2]))
+  run(
+    delivered(),
+    Resolve { i: 0, to_freelancer: 679 },
+    payout_tx(
+      delivered(),
+      Resolved,
+      resolve_payouts(),
+      70_000,
+      [arbiter1, arbiter2],
+    ),
+  )
 }
 
 // ------------------------------- DisputeTimeout -------------------------------
@@ -493,7 +684,11 @@ fn dispute_timeout_tx(lo: Int, signer: ByteArray) -> Transaction {
     3001,
     with_status(d, 0, Resolved),
     2000,
-    [pay(mock_freelancer(), 493), pay(mock_client(), 501), pay(mock_fee_address(), 7)],
+    [
+      pay(mock_freelancer(), 493),
+      pay(mock_client(), 501),
+      pay(mock_fee_address(), 7),
+    ],
     lo,
     lo + 1000,
     [signer],
@@ -503,19 +698,43 @@ fn dispute_timeout_tx(lo: Int, signer: ByteArray) -> Transaction {
 const after_dispute_timeout = 60_000 + 1_209_600_000 + 1
 
 test dispute_timeout_ok_odd_amount() {
-  run(odd_disputed(), DisputeTimeout { i: 0 }, dispute_timeout_tx(after_dispute_timeout, client_key))
+  run(
+    odd_disputed(),
+    DisputeTimeout { i: 0 },
+    dispute_timeout_tx(after_dispute_timeout, client_key),
+  )
 }
 
 test dispute_timeout_by_freelancer_ok() {
-  run(odd_disputed(), DisputeTimeout { i: 0 }, dispute_timeout_tx(after_dispute_timeout, freelancer_key))
+  run(
+    odd_disputed(),
+    DisputeTimeout { i: 0 },
+    dispute_timeout_tx(after_dispute_timeout, freelancer_key),
+  )
+}
+
+test dispute_timeout_without_settings() {
+  run_without_settings(
+    odd_disputed(),
+    DisputeTimeout { i: 0 },
+    dispute_timeout_tx(after_dispute_timeout, client_key),
+  )
 }
 
 test dispute_timeout_early() fail {
-  run(odd_disputed(), DisputeTimeout { i: 0 }, dispute_timeout_tx(after_dispute_timeout - 1, client_key))
+  run(
+    odd_disputed(),
+    DisputeTimeout { i: 0 },
+    dispute_timeout_tx(after_dispute_timeout - 1, client_key),
+  )
 }
 
 test dispute_timeout_by_stranger() fail {
-  run(odd_disputed(), DisputeTimeout { i: 0 }, dispute_timeout_tx(after_dispute_timeout, stranger_key))
+  run(
+    odd_disputed(),
+    DisputeTimeout { i: 0 },
+    dispute_timeout_tx(after_dispute_timeout, stranger_key),
+  )
 }
 
 // ----------------------------------- Close ------------------------------------
@@ -555,19 +774,42 @@ test close_without_burn() fail {
   run(finished(), Close, close_tx(finished(), 0))
 }
 
+test close_with_continuing_output() fail {
+  let tx = close_tx(finished(), -1)
+  run(
+    finished(),
+    Close,
+    Transaction { ..tx, outputs: [escrow_output(finished(), 0), ..tx.outputs] },
+  )
+}
+
 test close_by_freelancer() fail {
   let tx = close_tx(finished(), -1)
-  run(finished(), Close, Transaction { ..tx, extra_signatories: [freelancer_key] })
+  run(
+    finished(),
+    Close,
+    Transaction { ..tx, extra_signatories: [freelancer_key] },
+  )
 }
 
 // ------------------------------- Review Focus ---------------------------------
 
 test approve_while_paused() {
-  run_with(True, delivered(), Approve { i: 0 }, payout_tx(delivered(), Paid, approve_payouts(), 70_000, [client_key]))
+  run_with(
+    True,
+    delivered(),
+    Approve { i: 0 },
+    payout_tx(delivered(), Paid, approve_payouts(), 70_000, [client_key]),
+  )
 }
 
 test refund_while_paused() {
-  run_with(True, accepted_datum(), Refund { i: 0 }, refund_tx(accepted_datum(), 100_001, 1000, 2000))
+  run_with(
+    True,
+    accepted_datum(),
+    Refund { i: 0 },
+    refund_tx(accepted_datum(), 100_001, 1000, 2000),
+  )
 }
 
 test withdraw_while_paused() {
@@ -575,7 +817,12 @@ test withdraw_while_paused() {
 }
 
 test dispute_timeout_while_paused() {
-  run_with(True, odd_disputed(), DisputeTimeout { i: 0 }, dispute_timeout_tx(after_dispute_timeout, client_key))
+  run_with(
+    True,
+    odd_disputed(),
+    DisputeTimeout { i: 0 },
+    dispute_timeout_tx(after_dispute_timeout, client_key),
+  )
 }
 
 /// Every non-terminal status has a positive exit (anti-goal: stuck funds).
@@ -584,12 +831,28 @@ test every_status_has_exit() {
     // Before Accept: Withdraw.
     run(mock_datum(), Withdraw, withdraw_tx(mock_datum(), 3000, -1)),
     // Pending: Deliver (freelancer) or Refund (client, after the deadline).
-    run(accepted_datum(), Deliver { i: 0 }, deliver_tx(accepted_datum(), 50_000, 50_000)),
-    run(accepted_datum(), Refund { i: 0 }, refund_tx(accepted_datum(), 100_001, 1000, 2000)),
+    run(
+      accepted_datum(),
+      Deliver { i: 0 },
+      deliver_tx(accepted_datum(), 50_000, 50_000),
+    ),
+    run(
+      accepted_datum(),
+      Refund { i: 0 },
+      refund_tx(accepted_datum(), 100_001, 1000, 2000),
+    ),
     // Delivered: Approve, ClaimTimeout or Dispute.
-    run(delivered(), ClaimTimeout { i: 0 }, payout_tx(delivered(), Paid, approve_payouts(), 60_001, [freelancer_key])),
+    run(
+      delivered(),
+      ClaimTimeout { i: 0 },
+      payout_tx(delivered(), Paid, approve_payouts(), 60_001, [freelancer_key]),
+    ),
     // Disputed: Resolve or DisputeTimeout.
-    run(odd_disputed(), DisputeTimeout { i: 0 }, dispute_timeout_tx(after_dispute_timeout, freelancer_key)),
+    run(
+      odd_disputed(),
+      DisputeTimeout { i: 0 },
+      dispute_timeout_tx(after_dispute_timeout, freelancer_key),
+    ),
     // All terminal: Close.
     run(finished(), Close, close_tx(finished(), -1)),
   }

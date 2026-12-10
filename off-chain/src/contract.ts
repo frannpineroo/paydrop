@@ -140,7 +140,7 @@ export type CreateParams = {
   terms: Terms;
 };
 
-/** The datum a `create` locks: fees copied from the Settings config. */
+/** The datum a `create` locks: fees, fee address and timeout copied from the Settings config. */
 export function createDatum(
   p: CreateParams & { config: PaydropConfig; client: string },
 ): EscrowDatum {
@@ -152,6 +152,7 @@ export function createDatum(
     termsHash: termsHash(p.terms),
     feeBps: p.config.feeBps,
     disputeFeeBps: p.config.disputeFeeBps,
+    feeAddress: p.config.feeAddress,
     disputeTimeout: p.config.disputeTimeout,
     reviewPeriod: p.reviewPeriod,
     accepted: false,
@@ -184,16 +185,19 @@ function merge(dues: Payout[]): Payout[] {
 
 /**
  * What an action pays out of the contract (in the contract asset) and to
- * whom, mirroring the validator's rules.
+ * whom, mirroring the validator's rules. Everything comes from the datum
+ * (fees go to its `feeAddress`); the trailing parameter is ignored and only
+ * kept so existing callers compile.
  */
 export function payoutsFor(
   d: EscrowDatum,
   action: EscrowAction,
-  config: PaydropConfig,
+  _config?: PaydropConfig,
 ): { paid: bigint; payouts: Payout[] } {
   switch (action.kind) {
     case "Withdraw": {
-      const total = d.milestones.reduce((s, m) => s + m.amount, 0n);
+      // Milestones already refunded are no longer in the contract.
+      const total = d.milestones.reduce((s, m) => (m.status.kind === "Pending" ? s + m.amount : s), 0n);
       return { paid: total, payouts: merge([{ address: d.client, qty: total }]) };
     }
     case "Approve":
@@ -204,7 +208,7 @@ export function payoutsFor(
         paid: amount,
         payouts: merge([
           { address: d.freelancer, qty: amount - f },
-          { address: config.feeAddress, qty: f },
+          { address: d.feeAddress, qty: f },
         ]),
       };
     }
@@ -221,7 +225,7 @@ export function payoutsFor(
         payouts: merge([
           { address: d.freelancer, qty: x - f },
           { address: d.client, qty: amount - df - x },
-          { address: config.feeAddress, qty: df + f },
+          { address: d.feeAddress, qty: df + f },
         ]),
       };
     }
@@ -234,7 +238,7 @@ export function payoutsFor(
         payouts: merge([
           { address: d.freelancer, qty: h - f },
           { address: d.client, qty: amount - h },
-          { address: config.feeAddress, qty: f },
+          { address: d.feeAddress, qty: f },
         ]),
       };
     }
@@ -290,8 +294,6 @@ type ActPlan = {
   signerHashes?: string[];
   from?: number;
   until?: number;
-  /** Payouts need the Settings reference input. */
-  needsSettings?: boolean;
   meta: Record<string, unknown>;
 };
 
@@ -495,12 +497,10 @@ export class PaydropContract {
     opts: { coSigners?: TxWallet[] } = {},
   ): Promise<BuiltTx> {
     const d = view.datum;
-    const needsConfig =
-      plan.needsSettings ||
-      ["Approve", "ClaimTimeout", "Resolve", "DisputeTimeout"].includes(plan.action.kind);
-    const settings = needsConfig ? await this.config() : undefined;
-    // Withdraw/Refund pay only the client: they need no config.
-    const { paid, payouts } = payoutsFor(d, plan.action, settings?.config ?? ({} as PaydropConfig));
+    // Only Resolve reads Settings (the arbiter panel); every other exit works
+    // without it, so a closed or reshaped Settings cannot strand funds.
+    const settings = plan.action.kind === "Resolve" ? await this.config() : undefined;
+    const { paid, payouts } = payoutsFor(d, plan.action);
 
     const ada = d.assetPolicy === "";
     const assetUnit = ada ? "lovelace" : d.assetPolicy + d.assetName;
@@ -685,7 +685,7 @@ export class PaydropContract {
     const v = await this.view(ref);
     return this.act(v, { action: { kind: "Resolve", i, toFreelancer },
       next: setStatus(v.datum, i, { kind: "Resolved" }), signers: [], signerHashes: hashes,
-      needsSettings: true, meta: resolveMetadata(i, note) });
+      meta: resolveMetadata(i, note) });
   }
 
   /** Either party takes the 50/50 exit once the arbiters' time is up. */

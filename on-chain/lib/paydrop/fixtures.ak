@@ -124,6 +124,7 @@ pub fn mock_datum() -> EscrowDatum {
     terms_hash: #"aa",
     fee_bps: 150,
     dispute_fee_bps: 300,
+    fee_address: mock_fee_address(),
     dispute_timeout: 1_209_600_000,
     review_period: 10_000,
     accepted: False,

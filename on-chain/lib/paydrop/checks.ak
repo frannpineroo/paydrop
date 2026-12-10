@@ -102,6 +102,11 @@ pub fn burns(tx: Transaction, own_policy: PolicyId, token: AssetName) -> Bool {
   quantity_of(tx.mint, own_policy, token) == -1
 }
 
+/// No output of the transaction is locked by `cred` (the contract ends).
+pub fn no_output_to(tx: Transaction, cred: Credential) -> Bool {
+  !list.any(tx.outputs, fn(o) { o.address.payment_credential == cred })
+}
+
 /// The continuing output: exactly one output at the input's address, with the
 /// thread token, inline datum `expected`, at least `input − asset_paid` of the
 /// contract asset and no less lovelace than the input (minus `asset_paid` when

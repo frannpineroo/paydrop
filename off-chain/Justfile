@@ -31,7 +31,7 @@ dev: _install
     npm run start
 
 # Launch the Settings instance with Paydrop's config, owned by your wallet's key,
-# and save it to settings.json. Arbiters from ARBITER_KEY_HASHES (comma-
+# and save it to settings.<network>.json (settings.devnet.json on a local devnet). Arbiters from ARBITER_KEY_HASHES (comma-
 # separated), fees to FEE_ADDRESS (default: your wallet). <delay> is the minimum
 # ms between proposing a change and applying it.
 settings-init delay="0": _install
@@ -102,6 +102,8 @@ history token: _install
     npx tsx src/cli.ts history {{token}}
 
 # Deploy Paydrop to preprod: Settings + tUSD; writes ../deployments/preprod.json.
+# Flags: --force (redeploy over an existing record), --apply-delay-ms <ms>
+# (Settings apply delay, default 24 h).
 # Needs CARDANO_NETWORK=preprod, DEMETER_API_KEY and a funded MNEMONIC.
 deploy-preprod *flags: _install
     npx tsx src/cli.ts deploy-preprod {{flags}}

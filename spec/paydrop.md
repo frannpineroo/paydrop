@@ -13,7 +13,10 @@ back to the client after their deadline.
 
 Paydrop's configuration lives in a Settings instance of the
 [contracts-library](https://github.com/input-output-hk/contracts-library)
-(beta), read as a reference input.
+(beta), read as a reference input. Fees, fee address and dispute timeout are
+copied from it into each contract when it is created; only `Create` (pause
+flag and the copied values) and `Resolve` (arbiter panel) read Settings, so
+closing or reshaping Settings cannot strand any contract's funds.
 
 Design rationale (Spanish): `docs/superpowers/specs/2026-12-10-paydrop-escrow-design.md`.
 
@@ -47,7 +50,7 @@ record, as the typed Settings validator requires):
 | `pause_protocol: Bool` | Blocks creation only; every exit keeps working. |
 | `fee_bps: Int` | Fee on each payout to the freelancer (basis points). |
 | `dispute_fee_bps: Int` | Extra fee on the amount of an arbitrated milestone. |
-| `fee_address: Address` | Where fees go (read at payout time). |
+| `fee_address: Address` | Where fees go (copied into the datum at creation). |
 | `arbiters: List<VerificationKeyHash>`, `arbiter_threshold: Int` | Arbiter panel (read at resolution time). |
 | `dispute_timeout: Int` | ms the panel has to resolve. |
 
@@ -60,8 +63,8 @@ Parameters: `settings_policy: PolicyId`, `settings_token_name: AssetName`.
 Datum `EscrowDatum`: `client`, `freelancer` (key-payment addresses; the
 required signature is the payment key), `asset_policy`, `asset_name`,
 `terms_hash` (blake2b-256 of the terms published in metadata), `fee_bps`,
-`dispute_fee_bps`, `dispute_timeout` (copied from Settings at creation, fixed
-afterwards), `review_period` (ms), `accepted: Bool`, `milestones: List<Milestone>`
+`dispute_fee_bps`, `fee_address`, `dispute_timeout` (copied from Settings at
+creation, fixed afterwards), `review_period` (ms), `accepted: Bool`, `milestones: List<Milestone>`
 with `Milestone { amount, deadline, status }` and
 `Status = Pending | Delivered { at } | Disputed { at } | Paid | Refunded | Resolved`
 (constructor indices in this order).
@@ -70,7 +73,7 @@ with `Milestone { amount, deadline, status }` and
 
 | Redeemer | Must hold |
 |----------|-----------|
-| `Create { seed }` (0) | Settings not paused; `seed` is spent; exactly `+1` of `token_name_for(seed)` minted under the own policy (nothing else under it); exactly one output whose payment credential is the script, holding the token and an inline `EscrowDatum` with: ≥1 milestone, all `Pending`, `amount > 0`, `deadline >` validity upper bound, fee fields equal to Settings, `accepted = False`, `review_period > 0`, `client != freelancer`, both key credentials, `asset_policy != own policy`; the output holds ≥ the sum of amounts in the asset; signed by the client. |
+| `Create { seed }` (0) | Settings not paused; `seed` is spent; exactly `+1` of `token_name_for(seed)` minted under the own policy (nothing else under it); exactly one output whose payment credential is the script, holding the token and an inline `EscrowDatum` with: ≥1 milestone, all `Pending`, `amount > 0`, `deadline >` validity upper bound, `fee_bps`, `dispute_fee_bps`, `fee_address` and `dispute_timeout` equal to Settings, with `0 <= fee_bps <= 10000`, `0 <= dispute_fee_bps <= 10000` and `dispute_timeout > 0` (so `Resolve` is always satisfiable: `x = 0` pays the client `amount − df` and the fee address `df`), `accepted = False`, `review_period > 0`, `client != freelancer`, both key credentials, `asset_policy != own policy`; the output holds ≥ the sum of amounts in the asset; signed by the client. |
 | `Burn` (1) | Exactly one name under the own policy, quantity `-1`. (The token sits at the script, so the spend rules decide when this can happen.) |
 
 ### Spend redeemer `EscrowAction`
@@ -84,7 +87,7 @@ contract asset; dues to the same address add up.
 | Redeemer | Signer | Status before | Time | Payouts | Status after |
 |----------|--------|---------------|------|---------|--------------|
 | `Accept` (0) | freelancer | `accepted = False` | — | — | `accepted = True` |
-| `Withdraw` (1) | client | `accepted = False` | — | client ≥ sum of amounts; token burned; no continuing output | — |
+| `Withdraw` (1) | client | `accepted = False` | — | client ≥ sum of the `Pending` amounts (refunded milestones are no longer in the contract); token burned; no output at the script address | — |
 | `Deliver(i)` (2) | freelancer | `Pending`, `accepted` | ub ≤ deadline | — | `Delivered { at: ub }` |
 | `Approve(i)` (3) | client | `Delivered` | — | freelancer ≥ amount − fee; fee_address ≥ fee | `Paid` |
 | `ClaimTimeout(i)` (4) | freelancer | `Delivered { at }` | lb > at + review_period | as `Approve` | `Paid` |
@@ -92,7 +95,7 @@ contract asset; dues to the same address add up.
 | `Resolve(i, x)` (6) | arbiters m-of-n (`members_signed`) | `Disputed` | — | with `df = fee_of(amount, dispute_fee_bps)`, `0 ≤ x ≤ amount − df`: freelancer ≥ x − fee_of(x); client ≥ amount − df − x; fee_address ≥ df + fee_of(x) | `Resolved` |
 | `DisputeTimeout(i)` (7) | client or freelancer | `Disputed { at }` | lb > at + dispute_timeout | `h = floor(amount/2)`: freelancer ≥ h − fee_of(h); client ≥ amount − h; fee_address ≥ fee_of(h) | `Resolved` |
 | `Refund(i)` (8) | client | `Pending` | lb > deadline | client ≥ amount | `Refunded` |
-| `Close` (9) | client | all `Paid`/`Refunded`/`Resolved` | — | token burned; no continuing output | — |
+| `Close` (9) | client | all `Paid`/`Refunded`/`Resolved` | — | token burned; no output at the script address | — |
 
 Common to every action except `Withdraw` and `Close`:
 - exactly one input in the transaction is locked by the script (no double
@@ -102,8 +105,10 @@ Common to every action except `Withdraw` and `Close`:
   `input asset − amount paid out` of the contract asset, and no less lovelace
   than the input (minus the amount paid out when the asset is ADA).
 
-Settings is only read by `Create` and by actions that pay the fee address or
-need the arbiters (`Approve`, `ClaimTimeout`, `Resolve`, `DisputeTimeout`).
+Settings is only read by `Create` and `Resolve` (the arbiter panel). Fees go to
+the datum's `fee_address`, so `Approve`, `ClaimTimeout` and `DisputeTimeout`
+need no Settings reference input and keep working if Settings is closed or its
+shape changes.
 
 ## Transactions
 
@@ -112,9 +117,10 @@ need the arbiters (`Approve`, `ClaimTimeout`, `Resolve`, `DisputeTimeout`).
   of amounts + token, inline datum); metadata: terms (label 8463).
 - **Accept / Deliver / Dispute**: spend contract; outputs: continuing UTxO.
   Deliver and Dispute carry proof / reason in metadata.
-- **Approve / ClaimTimeout / Resolve / DisputeTimeout / Refund**: spend contract;
-  reference: Settings (except Refund); outputs: continuing UTxO + payouts.
-  Resolve carries the arbiters' note in metadata.
+- **Approve / ClaimTimeout / DisputeTimeout / Refund**: spend contract; no
+  reference input; outputs: continuing UTxO + payouts.
+- **Resolve**: spend contract; reference: Settings (arbiter panel); outputs:
+  continuing UTxO + payouts. Carries the arbiters' note in metadata.
 - **Withdraw / Close**: spend contract, burn the token (`Burn`); outputs to the
   client.
 
@@ -131,8 +137,14 @@ the builder does not require all wallets to be present in one process.
    `Resolve` or (after the dispute timeout) `DisputeTimeout`; all terminal →
    `Close`.
 2. Pause only blocks `Create`.
-3. The admin can change fees only for new contracts (fees are copied into the
-   datum); it never receives more than the fees, and cannot move contract funds
-   except through the arbiter role.
+3. The admin can change fees, fee address and timeout only for new contracts
+   (they are copied into the datum); it never receives more than the fees, and
+   cannot move contract funds except through the arbiter role.
+   Remaining admin trust: the arbiter panel is read live at `Resolve`, so the
+   admin can change the panel for already open disputes (after the Settings
+   apply delay; preprod deploys with 24 h), and in the 1-of-1 demo setup the
+   admin is the only arbiter and decides disputes alone. Each party's exit
+   from a dispute that the panel does not resolve is `DisputeTimeout` (50/50),
+   which does not depend on Settings.
 4. Contract value leaves only through the payouts of the action that pays it.
 5. Only UTxOs carrying the thread token are contracts.

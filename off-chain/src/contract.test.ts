@@ -99,6 +99,7 @@ describe("PaydropContract (offline)", () => {
       termsHash: termsHash(TERMS),
       feeBps: 150n,
       disputeFeeBps: 300n,
+      feeAddress: FEE,
       disputeTimeout: 1_209_600_000n,
       reviewPeriod: 10_000n,
       accepted: false,
@@ -111,7 +112,7 @@ describe("PaydropContract (offline)", () => {
 
   it("pays an approved milestone minus the fee", () => {
     const d = withStatus(DATUM, 0, { kind: "Delivered", at: 1n });
-    expect(payoutsFor(d, { kind: "Approve", i: 0 }, CONFIG)).toEqual({
+    expect(payoutsFor(d, { kind: "Approve", i: 0 })).toEqual({
       paid: 1000n,
       payouts: [
         { address: FREELANCER, qty: 985n },
@@ -122,7 +123,7 @@ describe("PaydropContract (offline)", () => {
 
   it("splits a 70/30 resolution after the dispute fee", () => {
     const d = withStatus(DATUM, 0, { kind: "Disputed", at: 1n });
-    expect(payoutsFor(d, { kind: "Resolve", i: 0, toFreelancer: 679n }, CONFIG)).toEqual({
+    expect(payoutsFor(d, { kind: "Resolve", i: 0, toFreelancer: 679n })).toEqual({
       paid: 1000n,
       payouts: [
         { address: FREELANCER, qty: 669n },
@@ -138,7 +139,7 @@ describe("PaydropContract (offline)", () => {
       0,
       { kind: "Disputed", at: 1n },
     );
-    expect(payoutsFor(d, { kind: "DisputeTimeout", i: 0 }, CONFIG)).toEqual({
+    expect(payoutsFor(d, { kind: "DisputeTimeout", i: 0 })).toEqual({
       paid: 1001n,
       payouts: [
         { address: FREELANCER, qty: 493n },
@@ -149,21 +150,29 @@ describe("PaydropContract (offline)", () => {
   });
 
   it("merges dues to one address (fee address = freelancer)", () => {
-    const d = withStatus(DATUM, 0, { kind: "Delivered", at: 1n });
-    expect(payoutsFor(d, { kind: "Approve", i: 0 }, { ...CONFIG, feeAddress: FREELANCER })).toEqual({
+    const d = withStatus({ ...DATUM, feeAddress: FREELANCER }, 0, { kind: "Delivered", at: 1n });
+    expect(payoutsFor(d, { kind: "Approve", i: 0 })).toEqual({
       paid: 1000n,
       payouts: [{ address: FREELANCER, qty: 1000n }],
     });
   });
 
   it("refunds and withdraws to the client", () => {
-    expect(payoutsFor(DATUM, { kind: "Refund", i: 1 }, CONFIG)).toEqual({
+    expect(payoutsFor(DATUM, { kind: "Refund", i: 1 })).toEqual({
       paid: 2000n,
       payouts: [{ address: CLIENT, qty: 2000n }],
     });
-    expect(payoutsFor(DATUM, { kind: "Withdraw" }, CONFIG)).toEqual({
+    expect(payoutsFor(DATUM, { kind: "Withdraw" })).toEqual({
       paid: 3000n,
       payouts: [{ address: CLIENT, qty: 3000n }],
+    });
+  });
+
+  it("withdraws only what was not refunded", () => {
+    const d = withStatus(DATUM, 0, { kind: "Refunded" });
+    expect(payoutsFor(d, { kind: "Withdraw" })).toEqual({
+      paid: 2000n,
+      payouts: [{ address: CLIENT, qty: 2000n }],
     });
   });
 

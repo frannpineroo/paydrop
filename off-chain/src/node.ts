@@ -158,34 +158,45 @@ export async function resolveNetwork(
 }
 
 /**
- * Where the Settings deployment is persisted. It names public chain data (a
- * seed UTxO and a key hash), so committing it is safe; it is per network, and
- * a reset devnet needs a fresh `just settings-init`.
+ * Which deployment an environment works on: "devnet" for a local chain
+ * (INDEXER_URL set; a devnet is reset often and must never touch a public
+ * network's files), else the public network name.
  */
-export const DEPLOYMENT_FILE = "settings.json";
+export function deploymentTag(env: PaydropEnv): string {
+  return env.provider.kind === "yaci" ? "devnet" : env.network;
+}
 
-/** The tUSD test token minted by `mint-test-token`, persisted next to Settings. */
-export const TEST_TOKEN_FILE = "test-token.json";
+/**
+ * Where the Settings deployment is persisted. It names public chain data (a
+ * seed UTxO and a key hash), so committing a public network's file is safe.
+ * One file per network: `settings.preprod.json` is committed, while
+ * `settings.devnet.json` is gitignored (a reset devnet needs a fresh
+ * `just settings-init`).
+ */
+export const deploymentFile = (env: PaydropEnv): string => `settings.${deploymentTag(env)}.json`;
+
+/** The tUSD test token minted by `mint-test-token`, persisted per network next to Settings. */
+export const testTokenFile = (env: PaydropEnv): string => `test-token.${deploymentTag(env)}.json`;
 
 export type TestTokenDeployment = { policy: string; name: string; unit: string };
 
-export function loadTestToken(path = TEST_TOKEN_FILE): TestTokenDeployment | null {
+export function loadTestToken(path: string): TestTokenDeployment | null {
   if (!existsSync(path)) return null;
   return JSON.parse(readFileSync(path, "utf-8")) as TestTokenDeployment;
 }
 
-export function saveTestToken(token: TestTokenDeployment, path = TEST_TOKEN_FILE): void {
+export function saveTestToken(token: TestTokenDeployment, path: string): void {
   writeFileSync(path, `${JSON.stringify(token, null, 2)}\n`);
 }
 
-export function loadDeployment(path = DEPLOYMENT_FILE): SettingsDeployment | null {
+export function loadDeployment(path: string): SettingsDeployment | null {
   if (!existsSync(path)) return null;
   return JSON.parse(readFileSync(path, "utf-8")) as SettingsDeployment;
 }
 
 export function saveDeployment(
   deployment: SettingsDeployment,
-  path = DEPLOYMENT_FILE,
+  path: string,
 ): void {
   writeFileSync(path, `${JSON.stringify(deployment, null, 2)}\n`);
 }

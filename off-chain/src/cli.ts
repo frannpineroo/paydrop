@@ -9,7 +9,7 @@ import { unchunk } from "./metadata.js";
 import {
   createPaydropFromEnv,
   createWalletFromEnv,
-  DEPLOYMENT_FILE,
+  deploymentFile,
   loadDeployment,
   loadEnv,
   loadTestToken,
@@ -17,7 +17,7 @@ import {
   resolveNetwork,
   saveDeployment,
   saveTestToken,
-  TEST_TOKEN_FILE,
+  testTokenFile,
   topupOnDevnet,
   waitForTx,
   waitUntil,
@@ -41,7 +41,9 @@ import { mintTestToken } from "./test-token.js";
 //   resolve <token> <i> <toFreelancer> <note>   (ARBITER_MNEMONICS co-sign)
 //   list [address]                          contracts of an address (default: wallet)
 //   history <token>                         the contract's transactions + metadata
-//   deploy-preprod [--force]                settings-init + mint tUSD; writes ../deployments/preprod.json
+//   deploy-preprod [--force] [--apply-delay-ms <ms>]
+//                                           settings-init (apply delay default 24 h) + mint tUSD;
+//                                           writes ../deployments/preprod.json
 
 function requireEnv(): PaydropEnv {
   if (!hasBundledBlueprint()) {
@@ -56,9 +58,10 @@ function requireEnv(): PaydropEnv {
 
 async function connect() {
   const env = requireEnv();
-  const deployment = loadDeployment();
+  const file = deploymentFile(env);
+  const deployment = loadDeployment(file);
   if (deployment === null) {
-    throw new Error(`No Settings instance (${DEPLOYMENT_FILE} missing). Run settings-init first.`);
+    throw new Error(`No Settings instance (${file} missing). Run settings-init first.`);
   }
   return createPaydropFromEnv({ env, deployment });
 }
@@ -92,7 +95,7 @@ async function printStatus(): Promise<void> {
     for (const key of env.missing) console.log(`  - ${key}`);
     return;
   }
-  const deployment = loadDeployment();
+  const deployment = loadDeployment(deploymentFile(env.env));
   if (deployment === null) {
     console.log("Environment ready. No Settings instance yet: run settings-init.");
     return;
@@ -113,7 +116,7 @@ async function printStatus(): Promise<void> {
   } catch (err) {
     console.log(err instanceof Error ? err.message : String(err));
   }
-  const token = loadTestToken();
+  const token = loadTestToken(testTokenFile(env.env));
   if (token) console.log(`tUSD: ${token.unit}`);
 }
 
@@ -153,10 +156,10 @@ async function settingsInit(applyDelay: number): Promise<{ txHash: string }> {
   await built.sign();
   await built.submit();
   await waitForTx(provider, built.txHash, address);
-  saveDeployment(deployment);
+  saveDeployment(deployment, deploymentFile(env));
   console.log(`Settings launched:\n  ${formatConfig(config)}`);
   console.log(`  tx: ${built.txHash}`);
-  console.log(`  saved to ${DEPLOYMENT_FILE}; escrow contracts are bound to it.`);
+  console.log(`  saved to ${deploymentFile(env)}; escrow contracts are bound to it.`);
   return { txHash: built.txHash };
 }
 
@@ -203,19 +206,31 @@ async function mintTestTokenCmd(amount: bigint) {
   await minted.built.sign();
   await minted.built.submit();
   await waitForTx(provider, minted.built.txHash, address);
-  saveTestToken({ policy: minted.policy, name: minted.name, unit: minted.unit });
+  saveTestToken({ policy: minted.policy, name: minted.name, unit: minted.unit }, testTokenFile(env));
   console.log(`Minted ${amount} tUSD.\n  unit: ${minted.unit}\n  tx: ${minted.built.txHash}`);
-  console.log(`  saved to ${TEST_TOKEN_FILE}`);
+  console.log(`  saved to ${testTokenFile(env)}`);
   return { txHash: minted.built.txHash, policy: minted.policy };
 }
 
 const DEPLOY_FILE = "../deployments/preprod.json";
 
 /**
+ * Minimum ms between proposing a Settings change and applying it on preprod:
+ * 24 h, so users can see (and exit before) a change to the arbiter panel.
+ */
+const PREPROD_APPLY_DELAY_MS = 86_400_000;
+
+/** The value after `--<name>` in `args`, if given. */
+function flagValue(args: string[], name: string): string | undefined {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 ? args[i + 1] : undefined;
+}
+
+/**
  * Deploy Paydrop on preprod: launch Settings (defaults from the environment),
  * mint tUSD for demos, and record the public identifiers for the README.
  */
-async function deployPreprod(force: boolean): Promise<void> {
+async function deployPreprod(force: boolean, applyDelay: number): Promise<void> {
   const env = requireEnv();
   if (env.network !== "preprod") throw new Error("deploy-preprod needs CARDANO_NETWORK=preprod");
   if (env.provider.kind !== "blockfrost") {
@@ -224,7 +239,7 @@ async function deployPreprod(force: boolean): Promise<void> {
   if (existsSync(DEPLOY_FILE) && !force) {
     throw new Error(`${DEPLOY_FILE} exists. Re-run with --force to deploy a new instance.`);
   }
-  const settingsTx = await settingsInit(0);
+  const settingsTx = await settingsInit(applyDelay);
   const tusd = await mintTestTokenCmd(1_000_000_000_000n); // 1,000,000 tUSD (6 decimals)
   const { contract, settings } = await connect();
   const s = contract.scripts();
@@ -258,11 +273,12 @@ type ProposalFile = {
   milestones: { title: string; description: string; amount: number | string; deadline: number | string }[];
 };
 
-function assetOf(a: ProposalFile["asset"]): { policy: string; name: string } {
+function assetOf(env: PaydropEnv, a: ProposalFile["asset"]): { policy: string; name: string } {
   if (a === "ADA") return { policy: "", name: "" };
   if (a === "tUSD") {
-    const token = loadTestToken();
-    if (!token) throw new Error(`No ${TEST_TOKEN_FILE}: run mint-test-token first.`);
+    const file = testTokenFile(env);
+    const token = loadTestToken(file);
+    if (!token) throw new Error(`No ${file}: run mint-test-token first.`);
     return { policy: token.policy, name: stringToHex(token.name) };
   }
   return { policy: a.policy, name: stringToHex(a.name) };
@@ -271,12 +287,13 @@ function assetOf(a: ProposalFile["asset"]): { policy: string; name: string } {
 const toMs = (d: number | string) => (typeof d === "number" || /^\d+$/.test(d) ? BigInt(d) : BigInt(Date.parse(d)));
 
 async function create(path: string): Promise<void> {
+  const env = requireEnv();
   const p = JSON.parse(readFileSync(path, "utf-8")) as ProposalFile;
   const { contract, provider, wallet } = await connect();
   const address = await wallet.getChangeAddress();
   const { built, tokenName } = await contract.create({
     freelancer: p.freelancer,
-    asset: assetOf(p.asset),
+    asset: assetOf(env, p.asset),
     reviewPeriod: BigInt(p.reviewPeriodMs),
     milestones: p.milestones.map((m) => ({ amount: BigInt(m.amount), deadline: toMs(m.deadline) })),
     terms: {
@@ -425,8 +442,14 @@ async function main(): Promise<void> {
       views.forEach(printView);
       return;
     }
-    case "deploy-preprod":
-      return deployPreprod(args.includes("--force"));
+    case "deploy-preprod": {
+      const raw = flagValue(args, "apply-delay-ms");
+      const delay = raw === undefined ? PREPROD_APPLY_DELAY_MS : Number(raw);
+      if (!Number.isSafeInteger(delay) || delay < 0) {
+        throw new Error("usage: deploy-preprod [--force] [--apply-delay-ms <ms>]");
+      }
+      return deployPreprod(args.includes("--force"), delay);
+    }
     case "history": {
       need(args, 1, "history <token>");
       const { contract } = await connect();

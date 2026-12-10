@@ -56,6 +56,9 @@ pub type EscrowDatum {
   terms_hash: ByteArray,
   fee_bps: Int,
   dispute_fee_bps: Int,
+  /// Where fees are paid (copied from Settings at creation, so exits never
+  /// depend on Settings staying alive).
+  fee_address: Address,
   dispute_timeout: Int,
   review_period: Int,
   accepted: Bool,

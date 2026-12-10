@@ -23,6 +23,7 @@ const datum: EscrowDatum = {
   termsHash: termsHash(terms),
   feeBps: 150n,
   disputeFeeBps: 300n,
+  feeAddress: proposal.client,
   disputeTimeout: 1209600000n,
   reviewPeriod: BigInt(proposal.reviewPeriod),
   accepted: false,

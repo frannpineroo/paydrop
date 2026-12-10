@@ -11,7 +11,7 @@ Team: **Francisco Piñero**. Generated with [cardano-init](https://github.com/in
 3. The **client approves** and the freelancer is paid minus the protocol fee. If the client stays silent past the review period, the freelancer claims the payment.
 4. On disagreement the client **disputes**; an m-of-n **arbiter panel** (from Settings) decides the split. If it does not resolve in time, either party can take a 50/50 exit. Undelivered milestones go back to the client after their deadline.
 
-The full specification is in [`spec/paydrop.md`](spec/paydrop.md). Fees (150 bps, plus 300 bps on arbitrated amounts), arbiters and the dispute timeout are read from the Settings UTxO as a reference input.
+The full specification is in [`spec/paydrop.md`](spec/paydrop.md). Fees (150 bps, plus 300 bps on arbitrated amounts), the fee address and the dispute timeout are copied from the Settings UTxO into each contract when it is created, so later Settings changes (or closing Settings) never affect an existing contract or strand its funds. Only the arbiter panel is read live from Settings (as a reference input), at `Resolve`. Admin trust that remains: the admin can change the panel for open disputes after the Settings apply delay (24 h on preprod), and in the 1-of-1 demo setup the admin alone decides disputes; `DisputeTimeout` (50/50) never depends on Settings.
 
 ## Preprod deployment
 
@@ -34,8 +34,11 @@ To redeploy (needs a funded preprod wallet; faucet: <https://docs.cardano.org/ca
 
 ```bash
 cp off-chain/.env.example off-chain/.env.local   # fill DEMETER_API_KEY and MNEMONIC
-just deploy                                      # Settings + tUSD; rewrites deployments/preprod.json
+just deploy                                      # first deployment: Settings + tUSD; writes deployments/preprod.json
+just deploy --force                              # redeploy (e.g. after a validator change)
 ```
+
+`deploy` launches Settings with a 24 h apply delay by default; override with `just deploy --apply-delay-ms <ms>`. Deploying writes `off-chain/settings.preprod.json`, `off-chain/test-token.preprod.json` and `deployments/preprod.json`. Update the table above from the new `deployments/preprod.json` afterwards (a test checks they agree). Changing the validator changes the escrow policy id and address, so the table is stale until you redeploy. Devnet runs use `settings.devnet.json` / `test-token.devnet.json` (gitignored) and never touch the preprod files.
 
 `just deploy` is not part of `build`/`test`.
 
@@ -126,10 +129,10 @@ just -f off-chain/Justfile history <token>
 
 ## contracts-library (beta)
 
-Paydrop is configured by a **Settings** instance from IOG's [contracts-library](https://github.com/input-output-hk/contracts-library): fees, the arbiter panel, the dispute timeout and the `pause_protocol` flag (which blocks only *new* contracts; every exit keeps working). The Settings validator ships precompiled in `@contracts-library/meshjs`, so it isn't in `blueprint/plutus.json`. Drive it from the off-chain component:
+Paydrop is configured by a **Settings** instance from IOG's [contracts-library](https://github.com/input-output-hk/contracts-library): fees, the fee address and the dispute timeout (copied into each new contract), the arbiter panel (read live at `Resolve`) and the `pause_protocol` flag (which blocks only *new* contracts; every exit keeps working). Settings changes go through propose then apply, so with the preprod 24 h apply delay `pause`/`unpause` take 24 h to complete. The Settings validator ships precompiled in `@contracts-library/meshjs`, so it isn't in `blueprint/plutus.json`. Drive it from the off-chain component:
 
 ```bash
-just -f off-chain/Justfile settings-init          # launch Settings; saves settings.json
+just -f off-chain/Justfile settings-init          # launch Settings; saves settings.<network>.json
 just -f off-chain/Justfile pause                  # new contracts are refused
 just -f off-chain/Justfile unpause
 ```

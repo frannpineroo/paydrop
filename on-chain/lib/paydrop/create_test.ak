@@ -8,7 +8,7 @@ use paydrop/fixtures.{
   create_tx, escrow_output, mock_config, mock_datum, mock_output_reference,
   own_policy, seed, total_amount,
 }
-use paydrop/types.{Delivered, EscrowDatum, Milestone}
+use paydrop/types.{Delivered, EscrowDatum, Milestone, PaydropConfig}
 
 fn run(tx: Transaction) -> Bool {
   validate_create(mock_config(False), own_policy, seed(), tx)
@@ -163,4 +163,67 @@ test create_freelancer_not_key() fail {
   run(
     with_datum(EscrowDatum { ..d, freelancer: address.from_script(own_policy) }),
   )
+}
+
+test create_fee_address_mismatch() fail {
+  run(
+    with_datum(
+      EscrowDatum { ..mock_datum(), fee_address: fixtures.mock_client() },
+    ),
+  )
+}
+
+/// Config and datum agree, but the value is out of range.
+fn run_with_config(config: PaydropConfig, d: EscrowDatum) -> Bool {
+  validate_create(config, own_policy, seed(), with_datum(d))
+}
+
+test create_bps_boundaries_ok() {
+  let c = PaydropConfig {
+    ..mock_config(False),
+    fee_bps: 10000,
+    dispute_fee_bps: 10000,
+  }
+  run_with_config(
+    c,
+    EscrowDatum { ..mock_datum(), fee_bps: 10000, dispute_fee_bps: 10000 },
+  )
+}
+
+test create_zero_fees_ok() {
+  let c = PaydropConfig { ..mock_config(False), fee_bps: 0, dispute_fee_bps: 0 }
+  run_with_config(
+    c,
+    EscrowDatum { ..mock_datum(), fee_bps: 0, dispute_fee_bps: 0 },
+  )
+}
+
+test create_fee_bps_too_high() fail {
+  let c = PaydropConfig { ..mock_config(False), fee_bps: 10001 }
+  run_with_config(c, EscrowDatum { ..mock_datum(), fee_bps: 10001 })
+}
+
+test create_fee_bps_negative() fail {
+  let c = PaydropConfig { ..mock_config(False), fee_bps: -1 }
+  run_with_config(c, EscrowDatum { ..mock_datum(), fee_bps: -1 })
+}
+
+test create_dispute_fee_bps_too_high() fail {
+  let c = PaydropConfig { ..mock_config(False), dispute_fee_bps: 10001 }
+  run_with_config(c, EscrowDatum { ..mock_datum(), dispute_fee_bps: 10001 })
+}
+
+test create_dispute_fee_bps_negative() fail {
+  let c = PaydropConfig { ..mock_config(False), dispute_fee_bps: -1 }
+  run_with_config(c, EscrowDatum { ..mock_datum(), dispute_fee_bps: -1 })
+}
+
+test create_dispute_timeout_zero() fail {
+  let c = PaydropConfig { ..mock_config(False), dispute_timeout: 0 }
+  run_with_config(c, EscrowDatum { ..mock_datum(), dispute_timeout: 0 })
+}
+
+test create_dispute_timeout_negative() fail {
+  let c = PaydropConfig { ..mock_config(False), dispute_timeout: -5 }
+  run_with_config(c, EscrowDatum { ..mock_datum(), dispute_timeout: -5 })
 }

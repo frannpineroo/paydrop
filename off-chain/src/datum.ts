@@ -51,6 +51,8 @@ export type EscrowDatum = {
   termsHash: string;
   feeBps: bigint;
   disputeFeeBps: bigint;
+  /** Where fees are paid; copied from Settings at creation. */
+  feeAddress: string;
   disputeTimeout: bigint;
   reviewPeriod: bigint;
   accepted: boolean;
@@ -123,6 +125,7 @@ export function escrowDatumToData(d: EscrowDatum): Data {
     d.termsHash,
     d.feeBps,
     d.disputeFeeBps,
+    addressToData(d.feeAddress),
     d.disputeTimeout,
     d.reviewPeriod,
     bool(d.accepted),
@@ -241,7 +244,7 @@ export function decodeEscrowDatum(cbor: string, networkId = 0): EscrowDatum {
 
 export function decodeEscrowDatumJson(json: PlutusJson, networkId = 0): EscrowDatum {
   return wrap("EscrowDatum", () => {
-    const f = constr(json, 0, 11);
+    const f = constr(json, 0, 12);
     return {
       client: dataToAddress(f[0]!, networkId),
       freelancer: dataToAddress(f[1]!, networkId),
@@ -250,10 +253,11 @@ export function decodeEscrowDatumJson(json: PlutusJson, networkId = 0): EscrowDa
       termsHash: bytes(f[4]),
       feeBps: int(f[5]),
       disputeFeeBps: int(f[6]),
-      disputeTimeout: int(f[7]),
-      reviewPeriod: int(f[8]),
-      accepted: decodeBool(f[9]),
-      milestones: list(f[10]).map((m) => {
+      feeAddress: dataToAddress(f[7]!, networkId),
+      disputeTimeout: int(f[8]),
+      reviewPeriod: int(f[9]),
+      accepted: decodeBool(f[10]),
+      milestones: list(f[11]).map((m) => {
         const [amount, deadline, status] = constr(m, 0, 3);
         return { amount: int(amount), deadline: int(deadline), status: decodeStatus(status) };
       }),

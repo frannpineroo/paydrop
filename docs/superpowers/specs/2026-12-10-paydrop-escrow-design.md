@@ -81,7 +81,7 @@ Parámetros: `settings_policy`, `settings_token_name`. El propósito `mint` cont
 - `client: Address`, `freelancer: Address` (credencial de pago por clave; la firma requerida es esa clave).
 - `asset: (PolicyId, AssetName)`: moneda del contrato (vacío = ADA).
 - `terms_hash: ByteArray`: blake2b-256 de los términos completos publicados en metadata.
-- `fee_bps: Int`, `dispute_fee_bps: Int`, `dispute_timeout: Int`: copiados de Settings al crear; no cambian durante el contrato.
+- `fee_bps: Int`, `dispute_fee_bps: Int`, `fee_address: Address`, `dispute_timeout: Int`: copiados de Settings al crear; no cambian durante el contrato.
 - `accepted: Bool`: `False` al crear; pasa a `True` con `Accept`.
 - `review_period: Int` (ms), único para todo el contrato. *(Decisión mía: un solo plazo es más simple de entender para el cliente y de validar.)*
 - `milestones: List<Milestone>` con `Milestone { amount: Int, deadline: Int, status: Status }`.
@@ -89,7 +89,7 @@ Parámetros: `settings_policy`, `settings_token_name`. El propósito `mint` cont
 
 **Creación (mint, redeemer `Create { seed: OutputReference }`)**
 - La transacción gasta `seed`; nombre del token = hash de `seed`; se acuña exactamente 1.
-- Exactamente una salida a la dirección del script con el token y un `EscrowDatum` válido: al menos un hito, todos `Pending`, montos > 0, deadlines posteriores al fin del rango de validez, `fee_bps`/`dispute_fee_bps`/`dispute_timeout` iguales a Settings, `accepted = False`, `client != freelancer`.
+- Exactamente una salida a la dirección del script con el token y un `EscrowDatum` válido: al menos un hito, todos `Pending`, montos > 0, deadlines posteriores al fin del rango de validez, `fee_bps`/`dispute_fee_bps`/`fee_address`/`dispute_timeout` iguales a Settings (con `fee_bps` y `dispute_fee_bps` en 0..10000 y `dispute_timeout > 0`), `accepted = False`, `client != freelancer`.
 - La salida contiene la suma de los montos en `asset` (más min-ADA).
 - Firma el cliente. Settings no está en pausa.
 
@@ -125,7 +125,7 @@ Una etiqueta propia de Paydrop:
 - Se reemplaza `GiftCardContract` por `PaydropContract` con una función por transición, y consultas: contratos por dirección de cliente/freelancer, estado decodificado, historial con metadata.
 - Settings: `launchSettings` y propuesta/aplicación con la configuración de Paydrop.
 - Token de prueba "tUSD" acuñado con un native script del admin para demos en preprod y devnet.
-- CLI ampliada con los comandos del flujo y un comando de deploy a preprod que deja `settings.json` y las direcciones para el README.
+- CLI ampliada con los comandos del flujo y un comando de deploy a preprod que deja `settings.preprod.json` y las direcciones para el README.
 - Red por defecto `preprod`; clave de Demeter en `.env.local` (ignorado por git); `.env.example` documentado.
 
 ### 5.7 Frontend (`frontend/`, Next.js + MeshJS React)
