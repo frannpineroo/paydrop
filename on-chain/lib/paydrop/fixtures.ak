@@ -10,7 +10,7 @@ use cardano/transaction.{
 use contracts_library/settings/types.{SettingsDatum} as settings_types
 use paydrop/checks.{token_name_for}
 use paydrop/types.{
-  EscrowDatum, Milestone, PaydropConfig, Pending, ProtocolSettings,
+  EscrowDatum, Milestone, PaydropConfig, Pending, ProtocolSettings, Status,
 }
 
 pub const test_settings_policy =
@@ -24,13 +24,16 @@ pub const arbiter2 = #"a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2"
 
 pub const arbiter3 = #"a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3"
 
-pub const client_key = #"c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1"
+pub const client_key =
+  #"c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1"
 
-pub const freelancer_key = #"f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1"
+pub const freelancer_key =
+  #"f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1"
 
 pub const fee_key = #"fefefefefefefefefefefefefefefefefefefefefefefefefefefefe"
 
-pub const stranger_key = #"99999999999999999999999999999999999999999999999999999999"
+pub const stranger_key =
+  #"99999999999999999999999999999999999999999999999999999999"
 
 pub fn mock_client() -> Address {
   from_verification_key(client_key)
@@ -71,7 +74,9 @@ pub fn mock_settings_input(current: Data) -> Input {
       address: from_script(test_settings_policy),
       value: from_lovelace(2_000_000)
         |> add(test_settings_policy, test_settings_token_name, 1),
-      datum: InlineDatum(SettingsDatum { current, next: None, next_apply: None }),
+      datum: InlineDatum(
+        SettingsDatum { current, next: None, next_apply: None },
+      ),
       reference_script: None,
     },
   }
@@ -89,9 +94,11 @@ pub fn with_settings(tx: Transaction, config: PaydropConfig) -> Transaction {
 
 // ----------------------------- escrow fixtures -------------------------------
 
-pub const own_policy = #"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+pub const own_policy =
+  #"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
 
-pub const usd_policy = #"75757575757575757575757575757575757575757575757575757575"
+pub const usd_policy =
+  #"75757575757575757575757575757575757575757575757575757575"
 
 pub const usd_name = "tUSD"
 
@@ -170,5 +177,72 @@ pub fn create_tx(d: EscrowDatum, qty: Int) -> Transaction {
     mint: from_asset(own_policy, thread_name(), 1),
     validity_range: interval.between(1000, 2000),
     extra_signatories: [client_key],
+  }
+}
+
+// ------------------------------ spend fixtures --------------------------------
+
+pub fn escrow_ref() -> OutputReference {
+  OutputReference {
+    transaction_id: #"1111111111111111111111111111111111111111111111111111111111111111",
+    output_index: 0,
+  }
+}
+
+/// The contract UTxO being spent, holding `qty` tUSD and the thread token.
+pub fn escrow_input(d: EscrowDatum, qty: Int) -> Input {
+  Input { output_reference: escrow_ref(), output: escrow_output(d, qty) }
+}
+
+/// A payout of `qty` tUSD (plus min ADA) to `addr`.
+pub fn pay(addr: Address, qty: Int) -> Output {
+  Output {
+    address: addr,
+    value: from_lovelace(2_000_000) |> add(usd_policy, usd_name, qty),
+    datum: NoDatum,
+    reference_script: None,
+  }
+}
+
+/// Spend tx of the contract holding `qty_in` with datum `d_in`: recreates it
+/// with `d_out`/`qty_out`, adds `payouts`, valid in [lo, hi].
+pub fn spend_tx(
+  d_in: EscrowDatum,
+  qty_in: Int,
+  d_out: EscrowDatum,
+  qty_out: Int,
+  payouts: List<Output>,
+  lo: Int,
+  hi: Int,
+  signers: List<ByteArray>,
+) -> Transaction {
+  Transaction {
+    ..placeholder,
+    inputs: [escrow_input(d_in, qty_in), wallet_input(seed(), mock_client())],
+    outputs: [escrow_output(d_out, qty_out), ..payouts],
+    validity_range: interval.between(lo, hi),
+    extra_signatories: signers,
+  }
+}
+
+/// `mock_datum` after `Accept`.
+pub fn accepted_datum() -> EscrowDatum {
+  EscrowDatum { ..mock_datum(), accepted: True }
+}
+
+/// Replace the status of milestone `i` (test helper, no bounds check).
+pub fn with_status(d: EscrowDatum, i: Int, s: Status) -> EscrowDatum {
+  EscrowDatum {
+    ..d,
+    milestones: list.indexed_map(
+      d.milestones,
+      fn(j, m) {
+        if j == i {
+          Milestone { ..m, status: s }
+        } else {
+          m
+        }
+      },
+    ),
   }
 }

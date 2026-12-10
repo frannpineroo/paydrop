@@ -19,13 +19,13 @@ pub fn validate_create(
 ) -> Bool {
   let Transaction { inputs, outputs, mint, .. } = tx
   let name = token_name_for(seed)
-  expect [Pair(minted_name, 1)] =
-    mint |> assets.tokens(own_policy) |> dict.to_pairs()
-  expect [out] =
-    list.filter(
-      outputs,
-      fn(o) { o.address.payment_credential == Script(own_policy) },
-    )
+  expect [Pair(minted_name, 1)] = mint
+    |> assets.tokens(own_policy)
+    |> dict.to_pairs()
+  expect [out] = list.filter(
+    outputs,
+    fn(o) { o.address.payment_credential == Script(own_policy) },
+  )
   expect InlineDatum(raw) = out.datum
   expect d: EscrowDatum = raw
   // Both parties must be key credentials.

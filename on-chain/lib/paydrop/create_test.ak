@@ -5,8 +5,8 @@ use cardano/transaction.{Output, Transaction, placeholder}
 use paydrop/checks.{fee_of, token_name_for}
 use paydrop/create.{validate_burn, validate_create}
 use paydrop/fixtures.{
-  create_tx, escrow_output, mock_config, mock_datum,
-  mock_output_reference, own_policy, seed, total_amount,
+  create_tx, escrow_output, mock_config, mock_datum, mock_output_reference,
+  own_policy, seed, total_amount,
 }
 use paydrop/types.{Delivered, EscrowDatum, Milestone}
 
@@ -27,7 +27,12 @@ test create_ok() {
 }
 
 test create_while_paused() fail {
-  validate_create(mock_config(True), own_policy, seed(), with_datum(mock_datum()))
+  validate_create(
+    mock_config(True),
+    own_policy,
+    seed(),
+    with_datum(mock_datum()),
+  )
 }
 
 test create_without_seed() fail {
@@ -37,7 +42,9 @@ test create_without_seed() fail {
       ..tx,
       inputs: list.map(
         tx.inputs,
-        fn(i) { transaction.Input { ..i, output_reference: mock_output_reference(5) } },
+        fn(i) {
+          transaction.Input { ..i, output_reference: mock_output_reference(5) }
+        },
       ),
     },
   )
@@ -77,7 +84,10 @@ test create_deadline_in_past() fail {
   expect [m, ..rest] = d.milestones
   run(
     with_datum(
-      EscrowDatum { ..d, milestones: [Milestone { ..m, deadline: 1500 }, ..rest] },
+      EscrowDatum {
+        ..d,
+        milestones: [Milestone { ..m, deadline: 1500 }, ..rest],
+      },
     ),
   )
 }
@@ -124,7 +134,9 @@ test create_datum_not_inline() fail {
   let d = mock_datum()
   let tx = with_datum(d)
   expect [o] = tx.outputs
-  run(Transaction { ..tx, outputs: [Output { ..o, datum: transaction.NoDatum }] })
+  run(
+    Transaction { ..tx, outputs: [Output { ..o, datum: transaction.NoDatum }] },
+  )
 }
 
 test create_client_not_key() fail {
@@ -148,5 +160,7 @@ test burn_two() fail {
 
 test create_freelancer_not_key() fail {
   let d = mock_datum()
-  run(with_datum(EscrowDatum { ..d, freelancer: address.from_script(own_policy) }))
+  run(
+    with_datum(EscrowDatum { ..d, freelancer: address.from_script(own_policy) }),
+  )
 }

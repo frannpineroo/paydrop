@@ -19,8 +19,11 @@ test read_returns_config() {
 }
 
 test read_fails_without_settings() fail {
-  let c =
-    config.read(placeholder, test_settings_policy, test_settings_token_name)
+  let c = config.read(
+    placeholder,
+    test_settings_policy,
+    test_settings_token_name,
+  )
   c.fee_bps == 150
 }
 
