@@ -79,8 +79,8 @@ just frontend
 ```
 
 Starts the Next.js app at `http://localhost:3200`. Includes proposals shared by
-link, milestone contracts and an arbitration view. It starts in an explicit local
-demo; connecting a CIP-30 wallet switches to real mode. The app reads the
+link, milestone contracts and an arbitration view. It starts in real mode with wallet onboarding; the local demo is an explicit
+opt-in. The app reads the
 registered deployment and uses `PaydropContract` for escrow queries and
 wallet-signed transactions, including arbiter co-signing. Transactions are shown
 as pending until the provider confirms the updated contract state.

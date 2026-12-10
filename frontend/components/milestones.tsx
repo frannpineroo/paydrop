@@ -216,7 +216,7 @@ export function MilestoneList({
             <p>
               {app.demo
                 ? "Se simulará el reembolso completo y se cerrará este contrato."
-                : "Se devolverá el depósito completo al cliente y se quemará el token del contrato."}
+                : "Se devolverán al cliente los fondos que aún estén pendientes y se cerrará el contrato. Los hitos ya reembolsados no se pagan dos veces."}
             </p>
           )}
           {selected.action === "DisputeTimeout" && (

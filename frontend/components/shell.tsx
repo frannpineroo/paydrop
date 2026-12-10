@@ -3,106 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { useNetwork, useWallet, useWalletList } from "@meshsdk/react";
+import { useNetwork, useWallet } from "@meshsdk/react";
 import { useApp } from "./providers";
 import { Icon, Logo } from "./icons";
 import { Modal, Notice } from "./ui";
-import { errorMessage, shortAddress } from "@/lib/model";
+import { WalletButton } from "./wallet-button";
 
-function WalletButton() {
-  const {
-    connected,
-    connecting,
-    connect,
-    disconnect,
-    address,
-    error: walletError,
-  } = useWallet();
-  const wallets = useWalletList();
-  const { demo } = useApp();
-  const [open, setOpen] = useState(false),
-    [error, setError] = useState("");
-  return (
-    <>
-      <button
-        className="button button-wallet"
-        onClick={() => {
-          setError("");
-          setOpen(true);
-        }}
-      >
-        <Icon name="wallet" size={17} />
-        <span>
-          {connected
-            ? demo
-              ? "Wallet conectada"
-              : shortAddress(address)
-            : "Conectar wallet"}
-        </span>
-      </button>
-      {open && (
-        <Modal
-          title={connected ? "Tu wallet" : "Conectá tu wallet"}
-          onClose={() => setOpen(false)}
-        >
-          <p className="muted">
-            Usá una wallet de Cardano en la red configurada. Las firmas siempre
-            se confirman en tu wallet.
-          </p>
-          {connected ? (
-            <>
-              <p className="address-text">{address}</p>
-              <button
-                className="button button-secondary full"
-                onClick={() => {
-                  disconnect();
-                  setOpen(false);
-                }}
-              >
-                Desconectar
-              </button>
-            </>
-          ) : (
-            <>
-              <div className="wallet-list">
-                {wallets.map((w) => (
-                  <button
-                    key={w.id}
-                    className="wallet-option"
-                    disabled={connecting}
-                    onClick={async () => {
-                      try {
-                        await connect(w.id, false);
-                      } catch (e) {
-                        setError(errorMessage(e));
-                      }
-                    }}
-                  >
-                    <span className="wallet-initial">{w.name.slice(0, 1)}</span>
-                    {w.name}
-                    <Icon name="chevron" size={18} />
-                  </button>
-                ))}
-              </div>
-              {wallets.length === 0 && (
-                <Notice>
-                  No detectamos wallets. Instalá Lace o Eternl, habilitá la
-                  extensión en este sitio y volvé a abrir este diálogo.
-                </Notice>
-              )}
-              {connecting && (
-                <p role="status">Esperando autorización de la wallet…</p>
-              )}
-            </>
-          )}
-          {Boolean(error || walletError) && (
-            <Notice kind="warning">{error || errorMessage(walletError)}</Notice>
-          )}
-        </Modal>
-      )}
-    </>
-  );
-}
 export function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const { demo, setDemo, demoRole, setDemoRole, config, configError, live } =
@@ -136,18 +42,27 @@ export function Shell({ children }: { children: ReactNode }) {
           </span>
         </div>
         <nav aria-label="Principal">
-          {nav.map((n) => (
-            <Link
-              key={n.href}
-              href={n.href}
-              className={`nav-link ${path === n.href || (n.href === "/" && path.startsWith("/c/")) ? "active" : ""}`}
-              aria-current={path === n.href ? "page" : undefined}
-            >
-              <Icon name={n.icon} />
-              <span>{n.text}</span>
-              {n.href === "/new" && <span className="nav-plus">+</span>}
-            </Link>
-          ))}
+          {nav
+            .filter(
+              (n) =>
+                n.href !== "/arbiter" ||
+                demo ||
+                live.arbiter ||
+                path === "/arbiter",
+            )
+            .map((n) => (
+              <Link
+                key={n.href}
+                href={n.href}
+                className={`nav-link ${path === n.href || (n.href === "/" && path.startsWith("/c/")) ? "active" : ""}`}
+                aria-current={path === n.href ? "page" : undefined}
+                aria-label={n.text}
+              >
+                <Icon name={n.icon} />
+                <span>{n.text}</span>
+                {n.href === "/new" && <span className="nav-plus">+</span>}
+              </Link>
+            ))}
         </nav>
         <div className="sidebar-bottom">
           <div className="sidebar-note">
@@ -169,13 +84,22 @@ export function Shell({ children }: { children: ReactNode }) {
             </span>
             Construido sobre Cardano
           </div>
+          {!demo && (
+            <button
+              className="text-button sidebar-demo"
+              disabled={live.busy}
+              onClick={() => setDemo(true)}
+            >
+              Explorar demo
+            </button>
+          )}
         </div>
       </aside>
       <div className="main-frame">
         <header className="topbar">
           <div className="topbar-context">
             <span className="breadcrumb-dot" />
-            Workspace <span className="breadcrumb-divider">/</span>
+            Paydrop <span className="breadcrumb-divider">/</span>
             <strong>
               {path === "/new"
                 ? "Nueva propuesta"
@@ -189,7 +113,14 @@ export function Shell({ children }: { children: ReactNode }) {
             </strong>
           </div>
           <div className="topbar-actions">
-            <span className="network-pill">
+            <span
+              className="network-pill"
+              title={
+                config?.network === "mainnet"
+                  ? "Cardano mainnet"
+                  : "Red de pruebas: los activos no tienen valor real"
+              }
+            >
               <span />
               {demo
                 ? "Demo local"
@@ -203,39 +134,41 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         </header>
         <main id="main" className="main-content">
-          <div className="demo-bar">
-            <span>
-              <span className={`demo-indicator ${demo ? "on" : ""}`} />
-              {demo
-                ? "Estás explorando una demo. Los fondos y las acciones son simulados."
-                : `Red real: ${config?.local ? "devnet" : (config?.network ?? "sin verificar")}. Las acciones requieren una firma en tu wallet.`}
-            </span>
-            <div>
-              {demo && (
-                <label className="role-select">
-                  Ver como
-                  <select
-                    value={demoRole}
-                    onChange={(e) =>
-                      setDemoRole(e.target.value as typeof demoRole)
-                    }
-                    aria-label="Rol en la demo"
-                  >
-                    <option value="freelancer">Freelancer</option>
-                    <option value="client">Cliente</option>
-                    <option value="arbiter">Árbitro</option>
-                  </select>
-                </label>
-              )}
-              <button
-                className="text-button"
-                disabled={live.busy}
-                onClick={() => setDemo(!demo)}
-              >
-                {demo ? "Salir de demo" : "Explorar demo"}
-              </button>
+          {demo && (
+            <div className="demo-bar">
+              <span>
+                <span className={`demo-indicator ${demo ? "on" : ""}`} />
+                {demo
+                  ? "Estás explorando una demo. Los fondos y las acciones son simulados."
+                  : `Red real: ${config?.local ? "devnet" : (config?.network ?? "sin verificar")}. Las acciones requieren una firma en tu wallet.`}
+              </span>
+              <div>
+                {demo && (
+                  <label className="role-select">
+                    Ver como
+                    <select
+                      value={demoRole}
+                      onChange={(e) =>
+                        setDemoRole(e.target.value as typeof demoRole)
+                      }
+                      aria-label="Rol en la demo"
+                    >
+                      <option value="freelancer">Freelancer</option>
+                      <option value="client">Cliente</option>
+                      <option value="arbiter">Árbitro</option>
+                    </select>
+                  </label>
+                )}
+                <button
+                  className="text-button"
+                  disabled={live.busy}
+                  onClick={() => setDemo(!demo)}
+                >
+                  {demo ? "Salir de demo" : "Explorar demo"}
+                </button>
+              </div>
             </div>
-          </div>
+          )}
           {networkWrong && (
             <Notice kind="warning">
               La red de tu wallet no coincide. Cambiala a {config?.network}.
@@ -252,7 +185,7 @@ export function Shell({ children }: { children: ReactNode }) {
           {!demo && config?.unavailable && (
             <Notice kind="warning">{config.unavailable}</Notice>
           )}
-          {!demo && live.loading && (
+          {!demo && live.loading && path !== "/" && (
             <Notice>Consultando contratos y Settings…</Notice>
           )}
           {!demo && live.error && (
@@ -270,9 +203,9 @@ export function Shell({ children }: { children: ReactNode }) {
           {!demo && live.progress && <Notice>{live.progress}</Notice>}
           {!demo && live.ready && !live.settings && (
             <Notice>
-              No se pudo leer Settings. Podés usar las salidas que no requieren
-              esa configuración; la creación y el arbitraje no están
-              disponibles.
+              No pudimos cargar la configuración del protocolo. La creación y el
+              arbitraje están temporalmente suspendidos; las salidas de
+              contratos existentes siguen disponibles.
             </Notice>
           )}
           {children}
@@ -280,7 +213,10 @@ export function Shell({ children }: { children: ReactNode }) {
         <footer className="app-footer">
           <span>Hecho para trabajar con confianza.</span>
           <span>
-            <Icon name="shield" size={13} /> Escrow por hitos en Cardano
+            <Icon name="shield" size={13} />
+            {config?.network === "mainnet"
+              ? "Escrow por hitos en Cardano"
+              : "Red de pruebas · Activos sin valor real"}
           </span>
         </footer>
       </div>

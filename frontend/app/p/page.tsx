@@ -32,7 +32,7 @@ export default function ProposalPage() {
       try {
         const p = decodeProposal(window.location.hash.slice(1));
         setProposal(p);
-        if (!p.client.startsWith("demo:")) app.setDemo(false);
+        app.setDemo(p.client.startsWith("demo:"));
       } catch (e) {
         setProposal(undefined);
         setError(errorMessage(e));

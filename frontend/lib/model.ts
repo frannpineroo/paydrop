@@ -44,6 +44,7 @@ export type Contract = Omit<Proposal, "milestones"> & {
   token: string;
   accepted: boolean;
   closed: boolean;
+  feeAddress?: string;
   feeBps: number;
   disputeFeeBps: number;
   disputeTimeout: number;

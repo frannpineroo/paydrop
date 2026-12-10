@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useApp } from "@/components/providers";
 import { Icon } from "@/components/icons";
+import { WalletButton } from "@/components/wallet-button";
 import { CopyButton, Notice } from "@/components/ui";
 import {
   DAY,
@@ -65,7 +66,7 @@ export default function NewProposal() {
       deadline: 0,
     })),
   });
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
     setError("");
     setLink("");
@@ -83,6 +84,20 @@ export default function NewProposal() {
         throw new Error(
           "El cliente y el freelancer deben tener wallets distintas.",
         );
+      if (!demo) {
+        const { deserializeAddress } = await import("@meshsdk/core");
+        try {
+          if (
+            !deserializeAddress(effectiveClient).pubKeyHash ||
+            !deserializeAddress(effectiveFreelancer).pubKeyHash
+          )
+            throw new Error("key");
+        } catch {
+          throw new Error(
+            "Verificá las dos direcciones: deben ser wallets de testnet con una credencial de pago por clave.",
+          );
+        }
+      }
       const proposal: Proposal = {
         version: 1,
         title: title.trim(),
@@ -114,10 +129,7 @@ export default function NewProposal() {
       </Link>
       <div className="page-heading">
         <div>
-          <h1>
-            Un gran proyecto empieza
-            <br className="desktop-break" /> con un acuerdo claro.
-          </h1>
+          <h1>Creá tu propuesta.</h1>
           <p>
             Definí las entregas. Compartí el link. Empezá con el pago protegido.
           </p>
@@ -129,6 +141,18 @@ export default function NewProposal() {
         onChange={() => setLink("")}
       >
         <div className="form-sections">
+          {!demo && !identity && (
+            <div className="connect-inline panel">
+              <div>
+                <strong>Usá tu dirección de wallet</strong>
+                <p>
+                  Conectala para completar tus datos, o pegá la dirección donde
+                  vas a recibir los pagos.
+                </p>
+              </div>
+              <WalletButton />
+            </div>
+          )}
           <section className="panel form-panel">
             <div className="form-section-title">
               <span className="step-number">1</span>
@@ -196,7 +220,8 @@ export default function NewProposal() {
               </label>
             </div>
             {currency === "tUSD" && (
-              <div className="asset-fields">
+              <details className="asset-fields">
+                <summary>tUSD · Token de prueba verificado</summary>
                 <label>
                   Policy ID del token
                   <input
@@ -242,7 +267,7 @@ export default function NewProposal() {
                   tUSD es un token de prueba sin valor real. En la red se usan
                   unidades enteras del token desplegado.
                 </small>
-              </div>
+              </details>
             )}
           </section>
           <section className="panel form-panel">

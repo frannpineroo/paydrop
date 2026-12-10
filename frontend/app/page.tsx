@@ -1,11 +1,14 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import { useWallet } from "@meshsdk/react";
 import { useApp } from "@/components/providers";
 import { Icon } from "@/components/icons";
 import { ContractCard } from "@/components/contract-card";
-import { Empty, Notice } from "@/components/ui";
+import { Empty } from "@/components/ui";
 import { FINAL, money, type Contract } from "@/lib/model";
+import { Welcome } from "@/components/welcome";
+import { OpenProposalButton } from "@/components/open-proposal";
 
 function Amounts({
   contracts,
@@ -65,6 +68,7 @@ function Amounts({
   );
 }
 export default function Dashboard() {
+  const { connected } = useWallet();
   const {
     contracts: allContracts,
     loaded,
@@ -72,7 +76,6 @@ export default function Dashboard() {
     reset,
     setDemo,
     demoRole,
-    identity,
     live,
   } = useApp();
   const contracts = demo
@@ -89,22 +92,34 @@ export default function Dashboard() {
     (s, c) => s + c.milestones.filter((m) => m.status === "Delivered").length,
     0,
   );
+  if (!demo && !connected) return <Welcome />;
   return (
     <>
       <div className="page-heading">
         <div>
-          <h1>Cada hito, un paso adelante.</h1>
-          <p>Tu trabajo, tus acuerdos y tus pagos. Todo en un lugar.</p>
+          <h1>Mis contratos</h1>
+          <p>
+            {demo
+              ? "Un recorrido de ejemplo por los estados de un acuerdo."
+              : "El estado de tus proyectos y el próximo paso para cada pago."}
+          </p>
         </div>
-        <Link href="/new" className="button button-primary">
-          <Icon name="plus" size={18} />
-          Nueva propuesta
-        </Link>
+        <div className="page-actions">
+          <OpenProposalButton />
+          <Link href="/new" className="button button-primary">
+            <Icon name="plus" size={18} />
+            Nueva propuesta
+          </Link>
+        </div>
       </div>
-      {!demo && (
-        <Notice>
-          Contratos consultados en Cardano. Los cambios aparecen cuando el
-          proveedor confirma la transacción.{" "}
+      {!demo && live.ready && (
+        <div className="dashboard-sync">
+          <span>
+            <span className="status-dot" />
+            {live.loading
+              ? "Actualizando contratos…"
+              : "Los cambios se muestran al confirmarse en la red."}
+          </span>
           <button
             className="text-button"
             disabled={live.busy}
@@ -112,55 +127,58 @@ export default function Dashboard() {
           >
             Actualizar
           </button>
-        </Notice>
+        </div>
       )}
-      <section className="stats-grid" aria-label="Resumen de contratos">
-        <div className="stat stat-primary">
-          <div className="stat-heading">
-            <span>Fondos protegidos</span>
-            <Icon name="shield" size={21} />
+      {loaded && !live.error && (
+        <section className="stats-grid" aria-label="Resumen de contratos">
+          <div className="stat stat-primary">
+            <div className="stat-heading">
+              <span>Fondos protegidos</span>
+              <Icon name="shield" size={21} />
+            </div>
+            <strong>
+              <Amounts contracts={contracts} mode="locked" />
+            </strong>
+            <p>Reservados para tus próximos hitos</p>
+            <span className="stat-orbit" aria-hidden="true" />
           </div>
-          <strong>
-            <Amounts contracts={contracts} mode="locked" />
-          </strong>
-          <p>Reservados para tus próximos hitos</p>
-          <span className="stat-orbit" aria-hidden="true" />
-        </div>
-        <div className="stat">
-          <div className="stat-heading">
-            <span>Pagos al freelancer</span>
-            <span className="stat-icon mint">
-              <Icon name="check" size={18} />
-            </span>
+          <div className="stat">
+            <div className="stat-heading">
+              <span>Pagos al freelancer</span>
+              <span className="stat-icon mint">
+                <Icon name="check" size={18} />
+              </span>
+            </div>
+            <strong>
+              <Amounts contracts={contracts} mode="paid" />
+            </strong>
+            <p>Después de la comisión del protocolo</p>
           </div>
-          <strong>
-            <Amounts contracts={contracts} mode="paid" />
-          </strong>
-          <p>Después de la comisión del protocolo</p>
-        </div>
-        <div className="stat">
-          <div className="stat-heading">
-            <span>Hitos en revisión</span>
-            <span className="stat-icon peach">
-              <Icon name="clock" size={18} />
-            </span>
+          <div className="stat">
+            <div className="stat-heading">
+              <span>Hitos en revisión</span>
+              <span className="stat-icon peach">
+                <Icon name="clock" size={18} />
+              </span>
+            </div>
+            <strong>
+              {review.toString().padStart(2, "0")}
+              <small> hitos</small>
+            </strong>
+            <p>
+              {demoRole === "client"
+                ? "Listos para que revises la entrega"
+                : "Un paso más cerca de tu próximo pago"}
+            </p>
           </div>
-          <strong>
-            {review.toString().padStart(2, "0")}
-            <small> hitos</small>
-          </strong>
-          <p>
-            {demoRole === "client"
-              ? "Listos para que revises la entrega"
-              : "Un paso más cerca de tu próximo pago"}
-          </p>
-        </div>
-      </section>
+        </section>
+      )}
       <div className="dashboard-columns">
         <section className="contracts-section">
           <div className="section-heading">
             <h2>
-              Mis contratos <span className="count">{contracts.length}</span>
+              Todos tus acuerdos{" "}
+              <span className="count">{contracts.length}</span>
             </h2>
             <label className="search-field">
               <Icon name="search" size={17} />

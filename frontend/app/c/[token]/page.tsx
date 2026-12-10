@@ -31,7 +31,8 @@ export default function ContractPage({
     [originalError, setOriginalError] = useState("");
   const [share, setShare] = useState("");
   useEffect(() => {
-    if (!token.startsWith("demo-")) app.setDemo(false);
+    if (token.startsWith("demo-")) app.setDemo(true);
+    else app.setDemo(false);
     if (!app.demo) app.live.watch(token);
   }, [token, app.demo, app.live.watch, app.setDemo]);
   useEffect(() => {
@@ -248,10 +249,19 @@ export default function ContractPage({
               </div>
             </dl>
             <div className="contract-token">
-              <small>Identificador del contrato</small>
-              <code>{c.token}</code>
-              <CopyButton value={c.token} label="Copiar identificador" />
               {share && <CopyButton value={share} label="Compartir contrato" />}
+              <details className="contract-details">
+                <summary>Datos del contrato</summary>
+                <small>Identificador</small>
+                <code>{c.token}</code>
+                <CopyButton value={c.token} label="Copiar identificador" />
+                {c.feeAddress && (
+                  <>
+                    <small>Destino de comisiones fijado al crear</small>
+                    <code>{c.feeAddress}</code>
+                  </>
+                )}
+              </details>
             </div>
           </section>
           <div className="protection-note">

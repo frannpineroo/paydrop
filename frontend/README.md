@@ -18,8 +18,10 @@ antes de iniciar la app. No ejecuta tests.
 - `/c/[token]`: hitos, evidencia, actividad y acciones según rol, estado y plazo.
 - `/arbiter`: disputas, reparto con comisiones y resolución simulada.
 
-La app inicia en **modo demo**, con tres acuerdos de ejemplo. El selector de rol
-permite recorrer cliente, freelancer y árbitro; el estado persiste en localStorage.
+La app inicia en **modo real**, con una bienvenida para conectar wallet, crear
+una propuesta o abrir un link recibido. La demo se abre sólo al elegir
+«Explorar demo» y ofrece tres acuerdos de ejemplo. Su selector de rol permite
+recorrer cliente, freelancer y árbitro; sólo sus datos persisten en localStorage.
 «Restablecer datos de ejemplo» reinicia los acuerdos y sus plazos relativos.
 Al conectar una wallet se cambia al modo real y se ocultan los contratos demo.
 La demo no genera transacciones, firmas, hashes de transacción ni fondos reales.
@@ -86,6 +88,7 @@ desde el mismo origen. No reenvía errores o cabeceras con la URL secreta de Dem
 Wallets: Lace y Eternl mediante CIP-30. `networkId=0` no distingue preview de
 preprod; el usuario debe elegir la red correcta también en la extensión.
 La pausa sólo bloquea la creación. Las salidas existentes siguen disponibles.
+La dirección de comisiones se copia al datum y no cambia en contratos existentes.
 Con INDEXER_URL activo se requiere un despliegue devnet propio; nunca se reutiliza el de preprod.
 
 ## Comandos del componente

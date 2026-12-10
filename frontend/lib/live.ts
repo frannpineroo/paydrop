@@ -130,6 +130,7 @@ export function viewToContract(
     token: view.tokenName,
     accepted: d.accepted,
     closed: false,
+    feeAddress: d.feeAddress,
     feeBps: Number(d.feeBps),
     disputeFeeBps: Number(d.disputeFeeBps),
     disputeTimeout: Number(d.disputeTimeout),
@@ -618,7 +619,7 @@ export async function connectLive(
       built.redeemers[0].data !== expectedRedeemer
     )
       throw new Error("El CBOR no contiene el reparto indicado.");
-    const { paid, payouts } = payoutsFor(view.datum, action, panel);
+    const { paid, payouts } = payoutsFor(view.datum, action);
     const unit = view.datum.assetPolicy
       ? view.datum.assetPolicy + view.datum.assetName
       : "lovelace";

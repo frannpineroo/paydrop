@@ -55,7 +55,7 @@ export function useApp() {
 
 function AppStateProvider({ children }: { children: ReactNode }) {
   const { connected, address, wallet } = useWallet();
-  const [demo, setDemo] = useState(true);
+  const [demo, setDemo] = useState(false);
   const [demoRole, setDemoRole] =
     useState<Exclude<Role, "visitor">>("freelancer");
   const [contracts, setContracts] = useState<Contract[]>([]);

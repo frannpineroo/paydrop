@@ -117,6 +117,7 @@ describe("on-chain frontend adapter", () => {
     expect(result.title).toBe(proposal.title);
     expect(result.asset.decimals).toBe(0);
     expect(result.currency).toBe("tUSD");
+    expect(result.feeAddress).toBe(datum.feeAddress);
   });
   it("does not label an unknown policy as tUSD", () => {
     expect(
