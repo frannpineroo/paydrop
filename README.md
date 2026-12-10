@@ -26,6 +26,18 @@ just clean    # Remove build artifacts
 
 ## Development
 
+### Paydrop web app
+
+```bash
+just frontend
+```
+
+Starts the Next.js app at `http://localhost:3200`. Includes proposals shared by
+link, milestone contracts and an arbitration view. It starts in an explicit local
+demo; connecting a CIP-30 wallet switches to real mode. Real escrow reads and
+transactions are pending frontend bindings to `PaydropContract` and a deployment.
+See [`frontend/README.md`](frontend/README.md) for setup and integration status.
+
 `build`, `test`, and `clean` run from the top level. Some components also expose a long-running `dev` — a watch mode, a local devnet, or a REPL. Not every component has one (it's optional), so check with `just -f <dir>/Justfile --list` and run it directly, e.g. `just -f <dir>/Justfile dev`.
 
 When a component provisions a local devnet, its `dev` writes the connection details into `.env` and the off-chain component connects to it automatically; with no local devnet it falls back to Demeter's Blockfrost-compatible API (needs `DEMETER_API_KEY`). You never wire this by hand — it follows the presence of `INDEXER_URL` in `.env`.

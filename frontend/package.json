@@ -1,0 +1,36 @@
+{
+  "name": "paydrop-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --webpack -p 3200",
+    "build": "next build --webpack",
+    "start": "next start -p 3200",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource/dm-sans": "5.2.8",
+    "@fontsource/manrope": "5.2.8",
+    "@meshsdk/core": "2.0.1",
+    "@meshsdk/react": "2.0.0-beta.2",
+    "dotenv": "16.4.7",
+    "next": "16.5.1",
+    "paydrop-offchain": "file:../off-chain",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "overrides": {
+    "libsodium-wrappers-sumo@<0.8.0": "0.7.15"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.3.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "jsdom": "^26.1.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  }
+}
