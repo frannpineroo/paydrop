@@ -147,6 +147,18 @@ The `devnet/` directory runs a local throwaway chain via Yaci DevKit. `just test
 just test-integration
 ```
 
+## CI
+
+`.github/workflows/ci.yml` runs on every pull request, on pushes to `main` and manually (`workflow_dispatch`); a new push cancels the previous run of the same ref. It needs no secrets.
+
+| Job | What it runs | Approx. duration |
+|---|---|---|
+| `on-chain` | `aiken check` + `aiken build` (Aiken v1.1.24); uploads `blueprint/plutus.json` | a few minutes |
+| `off-chain-frontend` | off-chain and frontend unit tests and builds against the blueprint | a few minutes |
+| `devnet-integration` | `just test-integration` with `CARDANO_INIT_REQUIRE_DEVNET=1`: Yaci DevKit devnet, smoke test and the full escrow flow in `contract.integration.test.ts` | ~11 min locally; timeout 45 min |
+
+On failure, the devnet job uploads `devnet/.yaci-devnet.log` and `devnet/logs` as an artifact.
+
 ## Network
 
 The active network is controlled by a single variable, `CARDANO_NETWORK` in [`.env`](.env), which every component reads at runtime. Paydrop is deployed on **preprod**:
