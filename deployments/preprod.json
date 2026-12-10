@@ -1,0 +1,13 @@
+{
+  "network": "preprod",
+  "settingsPolicy": "ced690b7b14ddeba441cdb524af0a4fa1cfb38761d3ffd9cb07b1dfa",
+  "settingsTokenName": "73657474696e6773",
+  "settingsAddress": "addr_test1wr8ddy9hk9xaawjyrnd4yjhs5nape7ecwcwnllvukpa3m7s4ftqtp",
+  "escrowPolicyId": "ad3737bbd6725a7653b57a4577f7402d5e4d99ea7d51a2603150607b",
+  "escrowAddress": "addr_test1wzknwdam6ee95ajnk4ay2alhgqk4unveaf74rgnqx9gxq7c6vshda",
+  "tUSDPolicy": "9e22a1bf6d6bd546aec3116e029df0f209b656e4a7250ff19aa6d23a",
+  "txs": {
+    "settings": "ac743d826487325d0eb6512a1de4b09001c67cd2086d9fd4f2addf8f47773e0e",
+    "tUSD": "ec6c2e5ce5635633960b74f746485877581129bbd4eee6896f7923605722e344"
+  }
+}

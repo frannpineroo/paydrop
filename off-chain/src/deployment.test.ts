@@ -30,9 +30,19 @@ describe("preprod deployment", () => {
 
   it.runIf(deployed)("parses deployments/preprod.json and the README lists it", () => {
     const d = parseDeployment(JSON.parse(readFileSync(FILE, "utf-8")));
+    expect(d.network).toBe("preprod");
+    for (const h of [d.settingsPolicy, d.escrowPolicyId, d.tUSDPolicy]) {
+      expect(h).toMatch(/^[0-9a-f]{56}$/);
+    }
+    expect(d.settingsTokenName).toMatch(/^([0-9a-f]{2})*$/);
+    for (const a of [d.settingsAddress, d.escrowAddress]) expect(a).toMatch(/^addr_test1[a-z0-9]+$/);
+    for (const tx of [d.txs.settings, d.txs.tUSD]) expect(tx).toMatch(/^[0-9a-f]{64}$/);
     const readme = readFileSync("../README.md", "utf-8");
     expect(readme).toContain(d.escrowPolicyId);
     expect(readme).toContain(d.escrowAddress);
     expect(readme).toContain(d.settingsPolicy);
+    expect(readme).toContain(d.tUSDPolicy);
+    expect(readme).toContain(d.txs.settings);
+    expect(readme).toContain(d.txs.tUSD);
   });
 });

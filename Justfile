@@ -39,6 +39,13 @@ test-frontend:
 frontend:
     @just -f frontend/Justfile dev
 
+# --- Deployment ---
+# Deploy Paydrop to preprod (Settings + tUSD) and write deployments/preprod.json.
+# Not part of build/test. Needs DEMETER_API_KEY and a funded MNEMONIC in
+# off-chain/.env.local (see off-chain/.env.example). Extra flags are forwarded.
+deploy *flags:
+    @just -f off-chain/Justfile deploy-preprod {{flags}}
+
 # --- Devnet (Yaci DevKit) ---
 test-integration:
     @echo '{{BOLD + CYAN}}▶ devnet · integration test · Yaci DevKit{{NORMAL}}'

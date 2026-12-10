@@ -1,5 +1,15 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
 import { cleanup, render, screen } from "@testing-library/react";
+
+// components/milestones imports useApp from components/providers, which pulls in
+// @meshsdk/react → @meshsdk/bitcoin → bip32. bip32 self-tests its secp256k1
+// library on load, and under jsdom that check fails ("ecc library invalid").
+// These tests render pure components that never touch the wallet, so stub it.
+vi.mock("@meshsdk/react", () => ({
+  MeshProvider: ({ children }: { children: ReactNode }) => children,
+  useWallet: () => ({ connected: false, address: undefined }),
+}));
 import { ProposalMismatch } from "../components/proposal-review";
 import { ActionButtons } from "../components/milestones";
 import { allowedActions, DAY } from "../lib/model";
