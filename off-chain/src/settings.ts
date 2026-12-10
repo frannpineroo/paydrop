@@ -53,6 +53,13 @@ import {
 export const PROPOSE_TTL_MS = 180_000;
 
 /**
+ * Lovelace locked with the settings NFT. Paydrop's config (addresses, three
+ * arbiter keys) needs ~2 ADA of min-UTxO, and a pending proposal doubles the
+ * datum; 5 ADA covers both (the library default, 1.5 ADA, does not).
+ */
+export const SETTINGS_MIN_LOVELACE = 5_000_000n;
+
+/**
  * The chain's "now": the latest block's time (POSIX ms). Validity ranges built
  * from it never start ahead of the slot the node checks them against, as the
  * local clock can while the next block is pending.
@@ -234,6 +241,7 @@ export async function launchSettings(
     },
     applyAuth: { kind: "key", hash: authKeyHash },
     networkId: networkConfig(input.network).networkId === 1 ? 1 : 0,
+    minUtxoLovelace: SETTINGS_MIN_LOVELACE,
   });
   const built = await builder.build(parts, { payer: input.wallet });
   return { built, deployment };

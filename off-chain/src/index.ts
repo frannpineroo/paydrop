@@ -11,3 +11,4 @@ export * from "./datum.js";
 export * from "./metadata.js";
 export * from "./settings.js";
 export * from "./test-token.js";
+export * from "./deployment.js";

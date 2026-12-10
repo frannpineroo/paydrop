@@ -60,11 +60,15 @@ export * from "./chain.js";
 // then `await built.submit()`. No Node-only dependencies, so a frontend can
 // import it.
 
-/** How long a transaction stays valid when nothing else bounds it. */
-export const TX_TTL_MS = 600_000;
+/** How long a transaction stays valid when nothing else bounds it (short: a far bound is "past the time horizon" for the ledger). */
+export const TX_TTL_MS = 120_000;
 
-/** Min ADA put next to an ADA-denominated contract's funds. */
-const ADA_CONTRACT_BUFFER = 2_000_000n;
+/**
+ * Lovelace locked with every contract on top of its funds, returned to the
+ * client on Close. Covers min-UTxO as the datum grows (statuses gain `at`);
+ * the validator never lets the continuing output's lovelace drop.
+ */
+export const CONTRACT_MIN_ADA = 5_000_000n;
 
 /** Smallest ADA payout output (ADA contracts pay at least this; the wallet tops up). */
 const MIN_ADA_PAYOUT = 1_000_000n;
@@ -355,8 +359,8 @@ export class PaydropContract {
     const total = p.milestones.reduce((s, m) => s + m.amount, 0n);
     const ada = p.asset.policy === "";
     const value: Value = ada
-      ? { lovelace: total + ADA_CONTRACT_BUFFER }
-      : { [p.asset.policy + p.asset.name]: total };
+      ? { lovelace: total + CONTRACT_MIN_ADA }
+      : { lovelace: CONTRACT_MIN_ADA, [p.asset.policy + p.asset.name]: total };
     value[this.script.policyId + tokenName] = 1n;
 
     const parts: TxPart[] = [
