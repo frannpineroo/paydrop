@@ -101,10 +101,11 @@ just -f frontend/Justfile clean
 ```
 
 Los targets `build` y `dev` preparan la dependencia local off-chain antes de
-compilar o iniciar la app. Los tests de propuesta y de acciones están escritos,
-pero no se ejecutaron durante la implementación. También se escribieron casos de
-metadata/hash, identificación del activo y quórum de resolución. La firma con
-wallets y el recorrido manual en preprod quedan pendientes de validación.
+compilar o iniciar la app. La revisión del 10 de diciembre aprobó los 18 tests
+del frontend y el build de producción. Incluyen propuesta, acciones,
+metadata/hash, activo, quórum y entrada/salida de demo. La firma con wallets
+y el recorrido real en preprod quedan pendientes de validación. Ver
+el [registro de QA y pendientes](../docs/qa/2026-12-10-frontend.md).
 
 Dirección visual: grafito `#1b1d20`, superficies carbón `#24272b`, bordes
 `#3a3e44`, texto claro `#f0f1f2` y acento azul grisáceo `#b4c0c8` usado con

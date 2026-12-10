@@ -372,7 +372,9 @@ export default function NewProposal() {
           <dl className="detail-list">
             <div>
               <dt>Entregas</dt>
-              <dd>{milestones.length} hitos</dd>
+              <dd>
+                {milestones.length} {milestones.length === 1 ? "hito" : "hitos"}
+              </dd>
             </div>
             <div>
               <dt>Revisión por hito</dt>

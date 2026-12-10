@@ -2737,15 +2737,21 @@ textarea {
   }
   .topbar-context {
     font-size: 12px;
+    min-width: 0;
+    flex: 1;
   }
   .topbar-context strong {
     font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .topbar-context .breadcrumb-dot {
     display: none;
   }
   .topbar-actions {
     gap: 9px;
+    flex-shrink: 0;
   }
   .network-pill {
     font-size: 12px;
@@ -2754,6 +2760,7 @@ textarea {
     font-size: 13px;
     padding: 8px 10px;
     gap: 7px;
+    white-space: nowrap;
   }
   .button-wallet svg {
     width: 15px;

@@ -163,7 +163,7 @@ export default function Dashboard() {
             </div>
             <strong>
               {review.toString().padStart(2, "0")}
-              <small> hitos</small>
+              <small> {review === 1 ? "hito" : "hitos"}</small>
             </strong>
             <p>
               {demoRole === "client"

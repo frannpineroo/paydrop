@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { useNetwork, useWallet } from "@meshsdk/react";
 import { useApp } from "./providers";
@@ -11,6 +11,7 @@ import { WalletButton } from "./wallet-button";
 
 export function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
+  const router = useRouter();
   const { demo, setDemo, demoRole, setDemoRole, config, configError, live } =
     useApp();
   const { connected } = useWallet();
@@ -88,7 +89,10 @@ export function Shell({ children }: { children: ReactNode }) {
             <button
               className="text-button sidebar-demo"
               disabled={live.busy}
-              onClick={() => setDemo(true)}
+              onClick={() => {
+                setDemo(true);
+                router.push("/");
+              }}
             >
               Explorar demo
             </button>
@@ -162,7 +166,10 @@ export function Shell({ children }: { children: ReactNode }) {
                 <button
                   className="text-button"
                   disabled={live.busy}
-                  onClick={() => setDemo(!demo)}
+                  onClick={() => {
+                    setDemo(false);
+                    router.push("/");
+                  }}
                 >
                   {demo ? "Salir de demo" : "Explorar demo"}
                 </button>

@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Providers, useApp } from "../components/providers";
 import { demoContracts } from "../lib/demo";
+import { Suspense } from "react";
+import ContractPage from "../app/c/[token]/page";
 
 vi.mock("@meshsdk/react", () => ({
   MeshProvider: ({ children }: { children: React.ReactNode }) => children,
@@ -14,6 +16,8 @@ vi.mock("../components/use-live", () => ({
     ready: false,
     error: "",
     busy: false,
+    pendingTokens: [],
+    watch: vi.fn(),
     partyRole: () => "visitor",
   }),
 }));
@@ -34,6 +38,29 @@ function EntryProbe() {
   );
 }
 describe("product entry", () => {
+  it("does not reactivate demo after leaving a demo contract", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ network: "preprod", transactionsEnabled: false }),
+      }),
+    );
+    const params = Promise.resolve({ token: "demo-orbita" });
+    await act(async () => {
+      render(
+        <Providers>
+          <EntryProbe />
+          <Suspense fallback={<span>Cargando</span>}>
+            <ContractPage params={params} />
+          </Suspense>
+        </Providers>,
+      );
+    });
+    expect(await screen.findByText("Modo demo")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Volver a real" }));
+    expect(await screen.findByText("Modo real")).toBeTruthy();
+  });
   it("starts in real mode even when the browser has saved demo data", async () => {
     localStorage.setItem(
       "paydrop.demo.v1",

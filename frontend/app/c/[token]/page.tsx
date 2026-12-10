@@ -30,11 +30,16 @@ export default function ContractPage({
   const [original, setOriginal] = useState<Proposal>(),
     [originalError, setOriginalError] = useState("");
   const [share, setShare] = useState("");
+  const {
+    setDemo,
+    live: { watch },
+  } = app;
   useEffect(() => {
-    if (token.startsWith("demo-")) app.setDemo(true);
-    else app.setDemo(false);
-    if (!app.demo) app.live.watch(token);
-  }, [token, app.demo, app.live.watch, app.setDemo]);
+    setDemo(token.startsWith("demo-"));
+  }, [token, setDemo]);
+  useEffect(() => {
+    if (!token.startsWith("demo-")) watch(token);
+  }, [token, watch]);
   useEffect(() => {
     const read = () => {
       setOriginal(undefined);

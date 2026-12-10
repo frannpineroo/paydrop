@@ -24,6 +24,9 @@ off-chain/.env
 .DS_Store
 Thumbs.db
 
+# Local browser QA artifacts
+.playwright-mcp/
+
 # Devnet runtime logs
 .yaci-devnet.log
 logs/

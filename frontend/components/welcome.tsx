@@ -15,7 +15,7 @@ export function Welcome() {
           Acuerdos claros, de principio a fin
         </span>
         <h1>
-          Tu trabajo avanza.
+          Tu trabajo avanza.{" "}
           <br />
           Tu pago está protegido.
         </h1>

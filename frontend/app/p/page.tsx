@@ -100,7 +100,10 @@ export default function ProposalPage() {
             </div>
           </section>
           <section className="panel form-panel">
-            <h2>Un acuerdo, {p.milestones.length} hitos</h2>
+            <h2>
+              Un acuerdo, {p.milestones.length}{" "}
+              {p.milestones.length === 1 ? "hito" : "hitos"}
+            </h2>
             <div className="proposal-milestones">
               {p.milestones.map((m, i) => (
                 <div key={i} className="proposal-milestone">
