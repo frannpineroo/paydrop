@@ -19,16 +19,16 @@ Public record in [`deployments/preprod.json`](deployments/preprod.json) (a test 
 
 | Item | Value |
 |------|-------|
-| Escrow script address | [`addr_test1wzknwdam6ee95ajnk4ay2alhgqk4unveaf74rgnqx9gxq7c6vshda`](https://preprod.cardanoscan.io/address/addr_test1wzknwdam6ee95ajnk4ay2alhgqk4unveaf74rgnqx9gxq7c6vshda) |
-| Escrow policy ID (thread tokens) | `ad3737bbd6725a7653b57a4577f7402d5e4d99ea7d51a2603150607b` |
-| Settings NFT policy | `ced690b7b14ddeba441cdb524af0a4fa1cfb38761d3ffd9cb07b1dfa` |
+| Escrow script address | [`addr_test1wp98ufms89usfjgsafpz3mwksftjt4s8q3y7he4hv230k9sslrgm9`](https://preprod.cardanoscan.io/address/addr_test1wp98ufms89usfjgsafpz3mwksftjt4s8q3y7he4hv230k9sslrgm9) |
+| Escrow policy ID (thread tokens) | `4a7e2770397904c910ea4228edd6825725d6070449ebe6b762a2fb16` |
+| Settings NFT policy | `8bc7ec77116da16f8a849d6c809cf1805f8cee0bef401bedba327296` |
 | Settings NFT token name | `73657474696e6773` (`settings`) |
-| Settings address | [`addr_test1wr8ddy9hk9xaawjyrnd4yjhs5nape7ecwcwnllvukpa3m7s4ftqtp`](https://preprod.cardanoscan.io/address/addr_test1wr8ddy9hk9xaawjyrnd4yjhs5nape7ecwcwnllvukpa3m7s4ftqtp) |
+| Settings address | [`addr_test1wz9u0mrhz9k6zmu2sjwkeqyu7xq9lr8wp0h5qxldhge899s3nd82h`](https://preprod.cardanoscan.io/address/addr_test1wz9u0mrhz9k6zmu2sjwkeqyu7xq9lr8wp0h5qxldhge899s3nd82h) |
 | tUSD (test stablecoin) policy | `9e22a1bf6d6bd546aec3116e029df0f209b656e4a7250ff19aa6d23a` |
-| Settings launch tx | [`ac743d826487325d0eb6512a1de4b09001c67cd2086d9fd4f2addf8f47773e0e`](https://preprod.cardanoscan.io/transaction/ac743d826487325d0eb6512a1de4b09001c67cd2086d9fd4f2addf8f47773e0e) |
-| tUSD mint tx | [`ec6c2e5ce5635633960b74f746485877581129bbd4eee6896f7923605722e344`](https://preprod.cardanoscan.io/transaction/ec6c2e5ce5635633960b74f746485877581129bbd4eee6896f7923605722e344) |
+| Settings launch tx | [`ec98a801ef52e0bf79c911d68b66fa4d746c4555bb0603aa1d7fae2f8bead3c4`](https://preprod.cardanoscan.io/transaction/ec98a801ef52e0bf79c911d68b66fa4d746c4555bb0603aa1d7fae2f8bead3c4) |
+| tUSD mint tx | [`08d53bb329b6416fc33e95f51bfccb2a1b3668347127a5d8d49022c1b865af7a`](https://preprod.cardanoscan.io/transaction/08d53bb329b6416fc33e95f51bfccb2a1b3668347127a5d8d49022c1b865af7a) |
 
-Settings: arbiters 1 of 1 (the admin key, a demo setup), fee 150 bps, dispute fee 300 bps, dispute timeout 336 h (14 days).
+Settings: arbiters 1 of 1 (the admin key, a demo setup), fee 150 bps, dispute fee 300 bps, dispute timeout 336 h (14 days), Settings apply delay 24 h.
 
 To redeploy (needs a funded preprod wallet; faucet: <https://docs.cardano.org/cardano-testnets/tools/faucet>):
 
