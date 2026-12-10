@@ -74,7 +74,9 @@ Los targets `build` y `dev` preparan la dependencia local off-chain antes de
 compilar o iniciar la app. Los tests de propuesta y de acciones están escritos,
 pero no se ejecutaron durante la implementación.
 
-Dirección visual: azul tinta `#24243e`, violeta `#7956d4`, lavanda `#eee8ff`,
-superficie `#f8f9fc`, blanco y texto `#302d47`. Manrope para títulos y montos;
-DM Sans para lectura y controles. Sidebar persistente en desktop, navegación
-compacta en móvil, foco visible, modales nativos y movimiento reducido.
+Dirección visual: grafito `#1b1d20`, superficies carbón `#24272b`, bordes
+`#3a3e44`, texto claro `#f0f1f2` y acento azul grisáceo `#b4c0c8` usado con
+moderación. Tipografía base de 16 px, textos secundarios de 13–15 px, controles
+más amplios y tarjetas de esquinas redondeadas de 24 px. Manrope para títulos y
+montos; DM Sans para lectura y controles. Sidebar persistente en desktop,
+navegación compacta en móvil, foco visible, modales nativos y movimiento reducido.

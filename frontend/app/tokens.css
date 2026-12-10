@@ -1,8 +1,15 @@
 :root {
-  --canvas: #f8f9fc;
-  --ink: #302d47;
-  --muted: #746d83;
-  --navy: #24243e;
-  --purple: #7956d4;
-  --line: #eae6f1;
+  --canvas: #1b1d20;
+  --surface: #24272b;
+  --surface-raised: #2e3237;
+  --surface-hover: #292d32;
+  --ink: #f0f1f2;
+  --muted: #adb2ba;
+  --sidebar: #202226;
+  --accent: #46525c;
+  --accent-hover: #55636e;
+  --accent-soft: #b4c0c8;
+  --accent-border: #626f79;
+  --focus: #c2cdd5;
+  --line: #3a3e44;
 }
