@@ -22,7 +22,16 @@ import {
   waitForTx,
   waitUntil,
 } from "./node.js";
-import { defaultConfig, launchSettings } from "./settings.js";
+import {
+  applyReadiness,
+  chainTime,
+  defaultConfig,
+  formatDuration,
+  launchSettings,
+  paymentKeyHashOfAddress,
+  type ProtocolSettings,
+  withArbiters,
+} from "./settings.js";
 import { mintTestToken } from "./test-token.js";
 
 // Paydrop CLI (`npm start -- <command>`, or the off-chain Justfile recipes).
@@ -31,7 +40,10 @@ import { mintTestToken } from "./test-token.js";
 //
 //   status                                  blueprint, env, Settings, script address
 //   settings-init [applyDelayMs]            launch Settings (ARBITER_KEY_HASHES, FEE_ADDRESS)
-//   pause | unpause                         propose + apply pause_protocol
+//   pause | unpause                         propose pause_protocol (+ apply if the delay is 0)
+//   set-arbiters <hashes> <threshold>       propose a new arbiter panel (comma-separated key hashes)
+//   apply-config                            apply the pending proposal once its delay has passed
+//   key-hash <address>                      payment key hash of a base/enterprise address
 //   mint-test-token <amount>                mint tUSD to the wallet
 //   create <proposal.json>                  client deposits and opens a contract
 //   accept | withdraw | close <token>
@@ -163,33 +175,76 @@ async function settingsInit(applyDelay: number): Promise<{ txHash: string }> {
   return { txHash: built.txHash };
 }
 
-async function setPaused(paused: boolean): Promise<void> {
+/**
+ * Apply the pending proposal now (its delay must have passed), print the result.
+ */
+async function applyPending(settings: ProtocolSettings, provider: Parameters<typeof waitForTx>[0], address: string): Promise<void> {
+  const apply = await settings.apply();
+  await apply.sign();
+  await apply.submit();
+  await waitForTx(provider, apply.txHash, address);
+  const state = await settings.read();
+  console.log(`Applied.\n  tx: ${apply.txHash}\n  ${formatConfig(state.config)}`);
+}
+
+/**
+ * Propose `config`. With an apply delay of 0 apply it right away; otherwise
+ * print when it becomes applicable and leave `apply-config` to the user.
+ */
+async function proposeAndMaybeApply(config: PaydropConfig, label: string): Promise<void> {
   const { settings, provider, wallet } = await connect();
   const address = await wallet.getChangeAddress();
+  const proposal = await settings.proposeConfig(config);
+  await proposal.built.sign();
+  await proposal.built.submit();
+  console.log(`Proposed ${label}.\n  tx: ${proposal.built.txHash}`);
+  await waitForTx(provider, proposal.built.txHash, address);
+  if (settings.applyDelay === 0) {
+    await waitUntil(provider, proposal.applyAfter);
+    await applyPending(settings, provider, address);
+    return;
+  }
+  console.log(
+    `Applicable after ${new Date(proposal.applyAfter).toISOString()} ` +
+      `(apply delay ${formatDuration(settings.applyDelay)}). Then run: just apply-config`,
+  );
+}
+
+async function setPaused(paused: boolean): Promise<void> {
+  const { settings } = await connect();
   const state = await settings.read();
   if (state.config.pauseProtocol === paused && state.pending === null) {
     console.log(`Already pause_protocol = ${paused}; nothing to do.`);
     return;
   }
-  let applyAfter: number;
   if (state.pending?.config.pauseProtocol === paused) {
-    applyAfter = state.pending.applyAfter;
-    console.log(`pause_protocol = ${paused} is already proposed; applying it.`);
-  } else {
-    const proposal = await settings.proposePaused(paused);
-    await proposal.built.sign();
-    await proposal.built.submit();
-    console.log(`Proposed pause_protocol = ${paused}.\n  tx: ${proposal.built.txHash}`);
-    await waitForTx(provider, proposal.built.txHash, address);
-    applyAfter = proposal.applyAfter;
+    console.log(`pause_protocol = ${paused} is already proposed; run: just apply-config`);
+    return applyConfig();
   }
-  console.log(`Waiting until ${new Date(applyAfter).toISOString()} to apply it…`);
-  await waitUntil(provider, applyAfter);
-  const apply = await settings.apply();
-  await apply.sign();
-  await apply.submit();
-  await waitForTx(provider, apply.txHash, address);
-  console.log(`Applied: pause_protocol = ${paused}.\n  tx: ${apply.txHash}`);
+  return proposeAndMaybeApply({ ...state.config, pauseProtocol: paused }, `pause_protocol = ${paused}`);
+}
+
+async function setArbiters(hashes: string[], threshold: bigint): Promise<void> {
+  const { settings } = await connect();
+  const state = await settings.read();
+  const config = withArbiters(state.config, hashes, threshold);
+  if (state.pending !== null) console.log("Note: this replaces the pending proposal.");
+  console.log(`New panel:\n  ${formatConfig(config)}`);
+  return proposeAndMaybeApply(config, `arbiters (${threshold} of ${config.arbiters.length})`);
+}
+
+async function applyConfig(): Promise<void> {
+  const { settings, provider, wallet } = await connect();
+  const state = await settings.read();
+  const ready = applyReadiness(state, await chainTime(provider));
+  if (ready.kind === "none") throw new Error("No pending proposal to apply.");
+  if (ready.kind === "wait") {
+    throw new Error(
+      `Not applicable yet: ${formatDuration(ready.remainingMs)} left ` +
+        `(after ${new Date(ready.applyAfter).toISOString()}).`,
+    );
+  }
+  await applyPending(settings, provider, await wallet.getChangeAddress());
 }
 
 async function mintTestTokenCmd(amount: bigint) {
@@ -387,6 +442,17 @@ async function main(): Promise<void> {
       return setPaused(true);
     case "unpause":
       return setPaused(false);
+    case "set-arbiters": {
+      need(args, 2, "set-arbiters <hash1,hash2,...> <threshold>");
+      if (!/^\d+$/.test(args[1]!)) throw new Error("threshold must be a positive integer");
+      return setArbiters(csv(args[0]), BigInt(args[1]!));
+    }
+    case "apply-config":
+      return applyConfig();
+    case "key-hash":
+      need(args, 1, "key-hash <address>");
+      console.log(paymentKeyHashOfAddress(args[0]!));
+      return;
     case "mint-test-token":
       need(args, 1, "mint-test-token <amount>");
       await mintTestTokenCmd(BigInt(args[0]!));
@@ -464,7 +530,7 @@ async function main(): Promise<void> {
     }
     default:
       throw new Error(
-        `Unknown command "${command}". Use: status | settings-init | pause | unpause | ` +
+        `Unknown command "${command}". Use: status | settings-init | pause | unpause | set-arbiters | apply-config | key-hash | ` +
           "mint-test-token | create | accept | withdraw | deliver | approve | claim-timeout | " +
           "dispute | resolve | dispute-timeout | refund | close | list | history | deploy-preprod",
       );

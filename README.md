@@ -129,12 +129,15 @@ just -f off-chain/Justfile history <token>
 
 ## contracts-library (beta)
 
-Paydrop is configured by a **Settings** instance from IOG's [contracts-library](https://github.com/input-output-hk/contracts-library): fees, the fee address and the dispute timeout (copied into each new contract), the arbiter panel (read live at `Resolve`) and the `pause_protocol` flag (which blocks only *new* contracts; every exit keeps working). Settings changes go through propose then apply, so with the preprod 24 h apply delay `pause`/`unpause` take 24 h to complete. The Settings validator ships precompiled in `@contracts-library/meshjs`, so it isn't in `blueprint/plutus.json`. Drive it from the off-chain component:
+Paydrop is configured by a **Settings** instance from IOG's [contracts-library](https://github.com/input-output-hk/contracts-library): fees, the fee address and the dispute timeout (copied into each new contract), the arbiter panel (read live at `Resolve`) and the `pause_protocol` flag (which blocks only *new* contracts; every exit keeps working). Settings changes go through propose then apply, so with the preprod 24 h apply delay `pause`/`unpause`/`set-arbiters` only *propose*; run `apply-config` once the delay has passed. The Settings validator ships precompiled in `@contracts-library/meshjs`, so it isn't in `blueprint/plutus.json`. Drive it from the off-chain component:
 
 ```bash
 just -f off-chain/Justfile settings-init          # launch Settings; saves settings.<network>.json
 just -f off-chain/Justfile pause                  # new contracts are refused
 just -f off-chain/Justfile unpause
+just -f off-chain/Justfile key-hash <addr>           # payment key hash of an address (for the panel)
+just -f off-chain/Justfile set-arbiters <h1,h2,h3> 2 # propose a new arbiter panel (same Settings, same escrow address)
+just -f off-chain/Justfile apply-config              # apply the pending proposal after the delay
 ```
 
 The library is pre-release and not audited: its behavior and script hashes may change between v0.x versions.

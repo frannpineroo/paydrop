@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { hasBundledBlueprint, PaydropContract } from "./contract.js";
 import type { EscrowDatum } from "./datum.js";
 import { resolveNetwork, waitForTx, waitUntil } from "./node.js";
-import { chainTime, defaultConfig, launchSettings, ProtocolSettings } from "./settings.js";
+import { chainTime, defaultConfig, launchSettings, ProtocolSettings, withArbiters } from "./settings.js";
 import { mintTestToken } from "./test-token.js";
 
 // End-to-end flow against a real local devnet (Yaci DevKit): Settings with a
@@ -121,6 +121,20 @@ const DISPUTE_TIMEOUT_MS = 30_000n;
       deployment: launch.deployment,
     });
     expect((await settings.read()).config.arbiterThreshold).toBe(2n);
+
+    // Change the panel in place (what `set-arbiters` does): 3-of-3, then back to 2-of-3.
+    const panel = (await settings.read()).config.arbiters;
+    for (const threshold of [3n, 2n]) {
+      const current = (await settings.read()).config;
+      const proposal = await settings.proposeConfig(withArbiters(current, panel, threshold));
+      await submit(proposal.built, admin.address);
+      await waitUntil(provider, proposal.applyAfter);
+      await submit(await settings.apply(), admin.address);
+      const after = (await settings.read()).config;
+      expect(after.arbiterThreshold).toBe(threshold);
+      expect(after.arbiters).toEqual(panel);
+      expect(after.feeBps).toBe(current.feeBps);
+    }
 
     const setPaused = async (paused: boolean) => {
       const proposal = await settings.proposePaused(paused);

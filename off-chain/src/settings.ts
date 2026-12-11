@@ -193,6 +193,65 @@ function paymentKeyHash(address: string): string {
   return pubKeyHash;
 }
 
+/** An arbiter key hash: a 28-byte payment key hash as 56 lowercase/uppercase hex chars. */
+const KEY_HASH = /^[0-9a-fA-F]{56}$/;
+
+/**
+ * Validate an arbiter panel: every entry a 56-hex-char key hash, no
+ * duplicates, `1 <= threshold <= n`. Returns the hashes lowercased.
+ */
+export function validateArbiters(hashes: string[], threshold: bigint): string[] {
+  if (hashes.length === 0) throw new Error("At least one arbiter key hash is required");
+  const out = hashes.map((h) => {
+    if (!KEY_HASH.test(h)) throw new Error(`Invalid arbiter key hash "${h}": expected 56 hex characters`);
+    return h.toLowerCase();
+  });
+  const dup = out.find((h, i) => out.indexOf(h) !== i);
+  if (dup !== undefined) throw new Error(`Duplicate arbiter key hash ${dup}`);
+  if (threshold < 1n || threshold > BigInt(out.length)) {
+    throw new Error(`Threshold must be between 1 and ${out.length} (got ${threshold})`);
+  }
+  return out;
+}
+
+/** `config` with a new arbiter panel and threshold; every other field unchanged. */
+export function withArbiters(
+  config: PaydropConfig,
+  hashes: string[],
+  threshold: bigint,
+): PaydropConfig {
+  return { ...config, arbiters: validateArbiters(hashes, threshold), arbiterThreshold: threshold };
+}
+
+/** Whether a pending proposal can be applied at `now` (POSIX ms), and the ms left if not. */
+export function applyReadiness(
+  state: SettingsState,
+  now: number,
+): { kind: "none" } | { kind: "ready" } | { kind: "wait"; remainingMs: number; applyAfter: number } {
+  if (state.pending === null) return { kind: "none" };
+  const remainingMs = state.pending.applyAfter - now;
+  return remainingMs > 0
+    ? { kind: "wait", remainingMs, applyAfter: state.pending.applyAfter }
+    : { kind: "ready" };
+}
+
+/** "23 h 59 min" style duration. */
+export function formatDuration(ms: number): string {
+  const min = Math.ceil(ms / 60_000);
+  return `${Math.floor(min / 60)} h ${min % 60} min`;
+}
+
+/** The payment key hash of a base or enterprise address; throws for script (or pointer/reward) addresses. */
+export function paymentKeyHashOfAddress(address: string): string {
+  const { pubKeyHash, scriptHash } = deserializeAddress(address.trim());
+  if (!pubKeyHash) {
+    throw new Error(
+      scriptHash ? "Script address: it has no payment key hash" : "Address has no payment key hash",
+    );
+  }
+  return pubKeyHash;
+}
+
 export type SettingsInput = {
   /**
    * Reads chain state (UTxOs, protocol parameters, cost models) and submits.
@@ -261,6 +320,11 @@ export class ProtocolSettings {
     this.networkId = networkConfig(input.network).networkId === 1 ? 1 : 0;
     this.ref = settingsRefFor(input.deployment, this.networkId);
     this.builder = new TxBuilder({ network: input.network, provider: input.provider });
+  }
+
+  /** Minimum ms between a proposal and its apply (0: apply right away). */
+  get applyDelay(): number {
+    return this.deployment.applyDelay;
   }
 
   /** The Settings UTxO and its decoded datum. */

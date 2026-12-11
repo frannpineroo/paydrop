@@ -37,13 +37,30 @@ dev: _install
 settings-init delay="0": _install
     npx tsx src/cli.ts settings-init {{delay}}
 
-# Pause the protocol (blocks only new contracts): propose, then apply.
+# Pause the protocol (blocks only new contracts): propose; applied at once
+# only if the apply delay is 0, else run `just apply-config` after the delay.
 pause: _install
     npx tsx src/cli.ts pause
 
-# Unpause the protocol: propose, then apply.
+# Unpause the protocol: propose (then `just apply-config` if the delay is > 0).
 unpause: _install
     npx tsx src/cli.ts unpause
+
+# Change the arbiter panel of the existing Settings (no redeploy; the escrow
+# address is unchanged). <hashes> is comma-separated 56-hex payment key hashes
+# (see key-hash), <threshold> the required signatures (1..n). Every other
+# setting is kept. Applied at once if the apply delay is 0, else run apply-config.
+set-arbiters hashes threshold: _install
+    npx tsx src/cli.ts set-arbiters {{hashes}} {{threshold}}
+
+# Apply the pending Settings proposal once its apply delay has passed
+# (errors with the time left otherwise).
+apply-config: _install
+    npx tsx src/cli.ts apply-config
+
+# Print the payment key hash of a base/enterprise address (errors for scripts).
+key-hash address: _install
+    npx tsx src/cli.ts key-hash {{address}}
 
 # Mint <amount> tUSD (test stablecoin, smallest unit) to your wallet.
 mint-test-token amount: _install

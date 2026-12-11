@@ -54,6 +54,28 @@ record, as the typed Settings validator requires):
 | `arbiters: List<VerificationKeyHash>`, `arbiter_threshold: Int` | Arbiter panel (read at resolution time). |
 | `dispute_timeout: Int` | ms the panel has to resolve. |
 
+### Admin operations (Settings)
+
+The admin changes Settings in place, so the escrow address (parameterised by
+the Settings NFT) does not change and no redeploy is needed. A change is two
+transactions: `propose` stores the new value as pending, and `apply` makes it
+current once `applyDelay` ms have passed since the proposal's validity window
+closed (preprod: 24 h, so users can see a new arbiter panel before it takes
+effect; local devnets use 0). Off-chain (`off-chain/`):
+
+- `just set-arbiters <hashes> <threshold>` proposes a new panel. Hashes are
+  unique 56-hex payment key hashes and `1 <= threshold <= n`; fees, fee
+  address, dispute timeout and the pause flag are carried over unchanged.
+- `just pause` / `just unpause` propose a change of `pause_protocol`.
+- With `applyDelay = 0` these also apply immediately; otherwise run
+  `just apply-config` after the delay (it fails with the time left if called
+  early). A new proposal replaces a pending one.
+- `just key-hash <address>` prints the payment key hash of a base or
+  enterprise address, to build the panel.
+
+A panel change affects only disputes resolved after it applies (`Resolve`
+reads the panel live); contracts already created keep their copied fees.
+
 `fee_of(x, bps) = floor(x * bps / 10000)`. Times are POSIX milliseconds.
 
 ## Validator `escrow` (mint + spend, one script hash)
