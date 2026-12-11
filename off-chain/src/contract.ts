@@ -262,6 +262,17 @@ const keyHashOf = (address: string): string => {
   return pubKeyHash;
 };
 
+/** True when both addresses share a payment key (wallets may expose several addresses per key). */
+export const sameKey = (a: string, b: string): boolean => {
+  if (a === b) return true;
+  try {
+    const ka = deserializeAddress(a).pubKeyHash;
+    return Boolean(ka) && ka === deserializeAddress(b).pubKeyHash;
+  } catch {
+    return false;
+  }
+};
+
 type Value = Record<string, bigint>;
 
 function toValue(amounts: { unit: string; quantity: string }[]): Value {
@@ -448,7 +459,7 @@ export class PaydropContract {
       .map((u) => this.toView(u))
       .filter(
         (v): v is ContractView =>
-          v !== undefined && (v.datum.client === address || v.datum.freelancer === address),
+          v !== undefined && (sameKey(v.datum.client, address) || sameKey(v.datum.freelancer, address)),
       );
   }
 
@@ -694,7 +705,7 @@ export class PaydropContract {
     const s = milestoneOf(v.datum, i).status;
     if (s.kind !== "Disputed") throw new Error(`Milestone ${i} is not disputed`);
     const me = await this.wallet.getChangeAddress();
-    const signer = me === v.datum.freelancer ? v.datum.freelancer : v.datum.client;
+    const signer = sameKey(me, v.datum.freelancer) ? v.datum.freelancer : v.datum.client;
     return this.act(v, {
       action: { kind: "DisputeTimeout", i },
       next: setStatus(v.datum, i, { kind: "Resolved" }),
