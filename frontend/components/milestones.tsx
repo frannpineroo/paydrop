@@ -243,8 +243,10 @@ export function MilestoneList({
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
+                setError("");
                 try {
                   await app.act(c.token, selected.action, selected.index, note);
+                  setError("");
                   setSelected(undefined);
                 } catch (e) {
                   setError(errorMessage(e));

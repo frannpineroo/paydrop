@@ -7,7 +7,12 @@ import ContractPage from "../app/c/[token]/page";
 
 vi.mock("@meshsdk/react", () => ({
   MeshProvider: ({ children }: { children: React.ReactNode }) => children,
-  useWallet: () => ({ connected: false, address: "", wallet: undefined }),
+  useWallet: () => ({
+    connected: false,
+    address: "",
+    wallet: undefined,
+    setPersist: () => {},
+  }),
 }));
 vi.mock("../components/use-live", () => ({
   useLive: () => ({

@@ -54,7 +54,7 @@ export function useApp() {
 }
 
 function AppStateProvider({ children }: { children: ReactNode }) {
-  const { connected, wallet } = useWallet();
+  const { connected, wallet, setPersist } = useWallet();
   const [changeAddress, setChangeAddress] = useState("");
   const [demo, setDemo] = useState(false);
   const [demoRole, setDemoRole] =
@@ -149,6 +149,11 @@ function AppStateProvider({ children }: { children: ReactNode }) {
       stale = true;
     };
   }, [connected, wallet]);
+  useEffect(() => {
+    // Silently restore the last wallet (CIP-30 enable() of an already
+    // authorized site does not prompt). disconnect() clears the stored wallet.
+    setPersist(true);
+  }, [setPersist]);
   useEffect(() => {
     if (connected) setDemo(false);
   }, [connected]);

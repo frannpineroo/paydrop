@@ -81,7 +81,7 @@ export function WalletButton({
                     disabled={connecting}
                     onClick={async () => {
                       try {
-                        await connect(w.id, false);
+                        await connect(w.id, true);
                       } catch (e) {
                         setError(errorMessage(e));
                       }
