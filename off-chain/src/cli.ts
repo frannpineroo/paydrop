@@ -218,9 +218,10 @@ async function setPaused(paused: boolean): Promise<void> {
     return;
   }
   if (state.pending?.config.pauseProtocol === paused) {
-    console.log(`pause_protocol = ${paused} is already proposed; run: just apply-config`);
+    console.log(`pause_protocol = ${paused} is already proposed; applying it.`);
     return applyConfig();
   }
+  if (state.pending !== null) console.log("Note: this replaces the pending proposal.");
   return proposeAndMaybeApply({ ...state.config, pauseProtocol: paused }, `pause_protocol = ${paused}`);
 }
 
