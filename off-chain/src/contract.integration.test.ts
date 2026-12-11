@@ -53,6 +53,20 @@ const DISPUTE_TIMEOUT_MS = 30_000n;
   it("runs every path of the escrow", async () => {
     const provider = new YaciProvider(indexerUrl, adminUrl);
 
+    // The Yaci faucet spends its own change output: a topup right after
+    // another one (the readiness probe in devnet-test.sh, or the previous
+    // call here) can fail with "Topup failed" until that tx is in a block.
+    async function topup(address: string, ada: string) {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          return await provider.addressTopup(address, ada);
+        } catch (err) {
+          if (attempt >= 10) throw err;
+          await new Promise((r) => setTimeout(r, 2_000));
+        }
+      }
+    }
+
     async function newWallet(ada: string) {
       const brewed = MeshWallet.brew();
       const words = Array.isArray(brewed) ? brewed : String(brewed).split(" ");
@@ -64,8 +78,8 @@ const DISPUTE_TIMEOUT_MS = 30_000n;
       });
       await wallet.init();
       const address = await wallet.getChangeAddress();
-      await provider.addressTopup(address, "10"); // collateral
-      await provider.addressTopup(address, ada);
+      await topup(address, "10"); // collateral
+      await topup(address, ada);
       await poll(() => provider.fetchAddressUTxOs(address), (u) => u.length >= 2);
       return { wallet, address, keyHash: deserializeAddress(address).pubKeyHash, words };
     }
