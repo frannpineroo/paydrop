@@ -54,7 +54,8 @@ export function useApp() {
 }
 
 function AppStateProvider({ children }: { children: ReactNode }) {
-  const { connected, address, wallet } = useWallet();
+  const { connected, wallet } = useWallet();
+  const [changeAddress, setChangeAddress] = useState("");
   const [demo, setDemo] = useState(false);
   const [demoRole, setDemoRole] =
     useState<Exclude<Role, "visitor">>("freelancer");
@@ -63,7 +64,7 @@ function AppStateProvider({ children }: { children: ReactNode }) {
   const [now, setNow] = useState(Date.now());
   const [config, setConfig] = useState<PublicConfig>();
   const [configError, setConfigError] = useState(false);
-  const live = useLive(!demo && connected, wallet, address, config);
+  const live = useLive(!demo && connected, wallet, changeAddress, config);
   useEffect(() => {
     let saved: Contract[] | undefined;
     try {
@@ -131,6 +132,24 @@ function AppStateProvider({ children }: { children: ReactNode }) {
     return () => controller.abort();
   }, []);
   useEffect(() => {
+    // The change address is the canonical identity: Mesh's `address` is the
+    // first unused address, which differs from it on multi-address wallets.
+    setChangeAddress("");
+    if (!connected || !wallet) return;
+    let stale = false;
+    wallet
+      .getChangeAddressBech32()
+      .then((a: string) => {
+        if (!stale) setChangeAddress(a);
+      })
+      .catch(() => {
+        if (!stale) setChangeAddress("");
+      });
+    return () => {
+      stale = true;
+    };
+  }, [connected, wallet]);
+  useEffect(() => {
     if (connected) setDemo(false);
   }, [connected]);
   const identity = demo
@@ -140,7 +159,7 @@ function AppStateProvider({ children }: { children: ReactNode }) {
         ? DEMO_FREELANCER
         : "demo:arbiter"
     : connected
-      ? address
+      ? changeAddress
       : "";
   const roleFor = (c: Contract): Role =>
     demo

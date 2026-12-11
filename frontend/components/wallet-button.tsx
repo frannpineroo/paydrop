@@ -22,7 +22,7 @@ export function WalletButton({
     error: walletError,
   } = useWallet();
   const wallets = useWalletList();
-  const { demo } = useApp();
+  const { demo, identity } = useApp();
   const [open, setOpen] = useState(false),
     [error, setError] = useState("");
   useEffect(() => {
@@ -43,7 +43,7 @@ export function WalletButton({
           {connected
             ? demo
               ? "Wallet conectada"
-              : shortAddress(address)
+              : shortAddress(identity || address)
             : (label ?? "Conectar wallet")}
         </span>
       </button>
@@ -58,7 +58,7 @@ export function WalletButton({
           </p>
           {connected ? (
             <>
-              <p className="address-text">{address}</p>
+              <p className="address-text">{identity || address}</p>
               <button
                 type="button"
                 className="button button-secondary full"

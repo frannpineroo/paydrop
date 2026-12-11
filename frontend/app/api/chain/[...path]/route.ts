@@ -90,7 +90,13 @@ export async function POST(
       redirect: "error",
       signal: AbortSignal.timeout(30_000),
     });
-    if (!response.ok)
+    if (!response.ok) {
+      // Server log only: the upstream body explains the rejection (never
+      // forwarded to the browser, the upstream URL holds credentials).
+      console.error(
+        `[chain] POST ${route} rejected (${response.status}):`,
+        (await response.text().catch(() => "")).slice(0, 2000),
+      );
       return Response.json(
         {
           error:
@@ -100,6 +106,7 @@ export async function POST(
         },
         { status: 502 },
       );
+    }
     return Response.json(await response.json(), {
       headers: { "Cache-Control": "no-store" },
     });

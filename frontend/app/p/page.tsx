@@ -6,6 +6,7 @@ import { useApp } from "@/components/providers";
 import { Icon } from "@/components/icons";
 import { Empty, Notice } from "@/components/ui";
 import { ProposalMismatch } from "@/components/proposal-review";
+import { sameWallet } from "@/lib/address";
 import { decodeProposal, encodeProposal } from "@/lib/proposal";
 import {
   DAY,
@@ -260,7 +261,7 @@ export default function ProposalPage() {
               (!app.demo &&
                 (!app.live.ready ||
                   !app.live.settings ||
-                  app.identity !== p.client ||
+                  !sameWallet(app.identity, p.client) ||
                   Boolean(app.live.settings?.pauseProtocol)))
             }
             onClick={async () => {
