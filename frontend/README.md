@@ -86,7 +86,9 @@ demo. `/api/chain/[...path]` admite consultas conocidas y operaciones de evaluac
 desde el mismo origen. No reenvía errores o cabeceras con la URL secreta de Demeter.
 
 Wallets: Lace y Eternl mediante CIP-30. `networkId=0` no distingue preview de
-preprod; el usuario debe elegir la red correcta también en la extensión.
+preprod; el usuario debe elegir la red correcta también en la extensión. Con Lace,
+cambiar la wallet activa no cambia la cuenta autorizada para el sitio: quitar el sitio
+en Settings → Authorized DApps y volver a conectar.
 La pausa sólo bloquea la creación. Las salidas existentes siguen disponibles.
 La dirección de comisiones se copia al datum y no cambia en contratos existentes.
 Con INDEXER_URL activo se requiere un despliegue devnet propio; nunca se reutiliza el de preprod.
@@ -103,9 +105,10 @@ just -f frontend/Justfile clean
 Los targets `build` y `dev` preparan la dependencia local off-chain antes de
 compilar o iniciar la app. La revisión del 10 de diciembre aprobó los 18 tests
 del frontend y el build de producción. Incluyen propuesta, acciones,
-metadata/hash, activo, quórum y entrada/salida de demo. La firma con wallets
-y el recorrido real en preprod quedan pendientes de validación. Ver
-el [registro de QA y pendientes](../docs/qa/2026-12-10-frontend.md).
+metadata/hash, activo, quórum y entrada/salida de demo. El recorrido real en preprod
+con Lace se validó el 11 de diciembre: ver la
+[prueba con wallets reales](../docs/qa/2026-12-11-wallets-reales.md) y el
+[registro de QA y pendientes](../docs/qa/2026-12-10-frontend.md).
 
 Dirección visual: grafito `#1b1d20`, superficies carbón `#24272b`, bordes
 `#3a3e44`, texto claro `#f0f1f2` y acento azul grisáceo `#b4c0c8` usado con
