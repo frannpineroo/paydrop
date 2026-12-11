@@ -30,6 +30,53 @@ import {
   type Role,
 } from "./model";
 
+export type OutRef = { txHash: string; outputIndex: number };
+type TxUtxosBody = {
+  outputs?: { output_index: number; consumed_by_tx?: string | null }[];
+};
+
+/**
+ * Inputs and collateral of a built tx that the chain already shows as spent.
+ * A wallet that syncs late (Lace) can hand out such UTxOs; the node would then
+ * reject the tx. One lookup per distinct producing tx; 404 (not indexed yet,
+ * e.g. our own fresh change) and lookup failures count as "not consumed".
+ */
+export async function findConsumedInputs(
+  built: {
+    inputs: readonly OutRef[];
+    collateral?: { inputs: readonly OutRef[] };
+  },
+  get: (path: string) => Promise<unknown>,
+): Promise<OutRef[]> {
+  const seen = new Map<string, OutRef>();
+  for (const i of [...built.inputs, ...(built.collateral?.inputs ?? [])])
+    seen.set(`${i.txHash}#${i.outputIndex}`, {
+      txHash: i.txHash,
+      outputIndex: i.outputIndex,
+    });
+  const refs = [...seen.values()];
+  const hashes = [...new Set(refs.map((r) => r.txHash))];
+  const spent = new Set<string>();
+  await Promise.all(
+    hashes.map(async (hash) => {
+      let body: TxUtxosBody;
+      try {
+        body = (await get(`txs/${hash}/utxos`)) as TxUtxosBody;
+      } catch {
+        return;
+      }
+      for (const o of body?.outputs ?? [])
+        if (o.consumed_by_tx) spent.add(`${hash}#${o.output_index}`);
+    }),
+  );
+  return refs.filter((r) => spent.has(`${r.txHash}#${r.outputIndex}`));
+}
+
+const STALE_WAIT_MS = 5_000;
+const STALE_MAX_MS = 90_000;
+const STALE_MESSAGE =
+  "Tu wallet no se sincronizó con la red. Abrí la extensión de la wallet para actualizarla y volvé a intentar.";
+
 export type PublicConfig = {
   network: "preview" | "preprod" | "mainnet";
   local: boolean;
@@ -298,7 +345,35 @@ export async function connectLive(
     views.set(token, view);
     return view;
   }
-  async function send(built: BuiltTx, report: (message: string) => void) {
+  async function freshBuild(
+    build: () => Promise<BuiltTx>,
+    report: (message: string) => void,
+  ) {
+    const start = Date.now();
+    let warned = false;
+    for (;;) {
+      const built = await build();
+      const stale = await findConsumedInputs(built, (p) => provider.get(p));
+      if (!stale.length) return built;
+      if (Date.now() - start >= STALE_MAX_MS) throw new Error(STALE_MESSAGE);
+      if (!warned) {
+        warned = true;
+        report(
+          "Tu wallet todavía no registró tu última transacción. Esperando que se sincronice…",
+        );
+      }
+      await new Promise((r) => setTimeout(r, STALE_WAIT_MS));
+    }
+  }
+  async function assertFresh(built: BuiltTx) {
+    if ((await findConsumedInputs(built, (p) => provider.get(p))).length)
+      throw new Error(STALE_MESSAGE);
+  }
+  async function send(
+    build: () => Promise<BuiltTx>,
+    report: (message: string) => void,
+  ) {
+    const built = await freshBuild(build, report);
     await checkWallet();
     report("Confirmá la firma en tu wallet.");
     await built.sign({ signers: signer, partial: false });
@@ -408,7 +483,8 @@ export async function connectLive(
         "Usá ADA o el token tUSD desplegado (unidades enteras). Generá una propuesta actualizada.",
       );
     report("Construyendo el depósito con las comisiones de Settings…");
-    const { built, tokenName } = await sdk.create({
+    let tokenName = "";
+    const params = {
       freelancer: p.freelancer,
       asset: p.asset,
       reviewPeriod: BigInt(p.reviewPeriod),
@@ -423,8 +499,12 @@ export async function connectLive(
           description: m.description,
         })),
       },
-    });
-    await send(built, report);
+    };
+    await send(async () => {
+      const r = await sdk.create(params);
+      tokenName = r.tokenName;
+      return r.built;
+    }, report);
     return tokenName;
   }
   async function act(
@@ -442,39 +522,31 @@ export async function connectLive(
       if (!c.termsVerified)
         throw new Error("No se pueden aceptar términos sin verificar su hash.");
     }
-    let built: BuiltTx;
-    switch (action) {
-      case "Accept":
-        built = await sdk.accept(ref);
-        break;
-      case "Withdraw":
-        built = await sdk.withdraw(ref);
-        break;
-      case "Close":
-        built = await sdk.close(ref);
-        break;
-      case "Deliver":
-        built = await sdk.deliver(ref, index!, note);
-        break;
-      case "Approve":
-        built = await sdk.approve(ref, index!);
-        break;
-      case "Dispute":
-        built = await sdk.dispute(ref, index!, note);
-        break;
-      case "ClaimTimeout":
-        built = await sdk.claimTimeout(ref, index!);
-        break;
-      case "Refund":
-        built = await sdk.refund(ref, index!);
-        break;
-      case "DisputeTimeout":
-        built = await sdk.disputeTimeout(ref, index!);
-        break;
-      default:
-        throw new Error("Usá la vista de arbitraje para recoger firmas.");
-    }
-    const hash = await send(built, report);
+    const build = (): Promise<BuiltTx> => {
+      switch (action) {
+        case "Accept":
+          return sdk.accept(ref);
+        case "Withdraw":
+          return sdk.withdraw(ref);
+        case "Close":
+          return sdk.close(ref);
+        case "Deliver":
+          return sdk.deliver(ref, index!, note);
+        case "Approve":
+          return sdk.approve(ref, index!);
+        case "Dispute":
+          return sdk.dispute(ref, index!, note);
+        case "ClaimTimeout":
+          return sdk.claimTimeout(ref, index!);
+        case "Refund":
+          return sdk.refund(ref, index!);
+        case "DisputeTimeout":
+          return sdk.disputeTimeout(ref, index!);
+        default:
+          throw new Error("Usá la vista de arbitraje para recoger firmas.");
+      }
+    };
+    const hash = await send(build, report);
     return { hash, ref };
   }
   let resolution:
@@ -718,6 +790,7 @@ export async function connectLive(
   async function signResolution() {
     if (!resolution) throw new Error("No hay resolución preparada.");
     await inspect(resolution.package, resolution.built, resolution.builtHere);
+    await assertFresh(resolution.built);
     await resolution.built.sign({ signers: signer, partial: true });
     return preview();
   }
@@ -726,6 +799,7 @@ export async function connectLive(
     await inspect(resolution.package, resolution.built, resolution.builtHere);
     if (resolution.built.missing.length)
       throw new Error("Todavía faltan firmas.");
+    await assertFresh(resolution.built);
     const hash = resolution.built.txHash;
     report(`Enviando resolución ${hash}…`);
     await resolution.built.submit();

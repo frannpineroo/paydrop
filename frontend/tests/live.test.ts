@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { termsHash, type Deployment, type EscrowDatum } from "paydrop-offchain";
 import {
   decodeTransactionMetadata,
+  findConsumedInputs,
   proposalMatchesDatum,
   viewToContract,
 } from "../lib/live";
@@ -127,5 +128,54 @@ describe("on-chain frontend adapter", () => {
         deployment,
       ).currency,
     ).toBe("Token");
+  });
+});
+
+describe("findConsumedInputs", () => {
+  const a = "a".repeat(64),
+    b = "b".repeat(64),
+    c = "c".repeat(64);
+  it("reports spent inputs and collateral, skipping unspent and 404", async () => {
+    const calls: string[] = [];
+    const get = async (path: string) => {
+      calls.push(path);
+      if (path === `txs/${a}/utxos`)
+        return {
+          outputs: [
+            { output_index: 0, consumed_by_tx: "f".repeat(64) },
+            { output_index: 1, consumed_by_tx: null },
+          ],
+        };
+      if (path === `txs/${b}/utxos`)
+        return { outputs: [{ output_index: 0, consumed_by_tx: null }] };
+      throw Object.assign(new Error("404"), { response: { status: 404 } });
+    };
+    const stale = await findConsumedInputs(
+      {
+        inputs: [
+          { txHash: a, outputIndex: 0 },
+          { txHash: a, outputIndex: 1 },
+          { txHash: b, outputIndex: 0 },
+          { txHash: c, outputIndex: 0 },
+        ],
+        collateral: { inputs: [{ txHash: a, outputIndex: 0 }] },
+      },
+      get,
+    );
+    expect(stale).toEqual([{ txHash: a, outputIndex: 0 }]);
+    expect(calls.sort()).toEqual(
+      [`txs/${a}/utxos`, `txs/${b}/utxos`, `txs/${c}/utxos`].sort(),
+    );
+  });
+  it("returns nothing when no collateral and all unspent", async () => {
+    const get = async () => ({
+      outputs: [{ output_index: 0, consumed_by_tx: null }],
+    });
+    expect(
+      await findConsumedInputs(
+        { inputs: [{ txHash: a, outputIndex: 0 }] },
+        get,
+      ),
+    ).toEqual([]);
   });
 });
