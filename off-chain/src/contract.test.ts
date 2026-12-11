@@ -11,6 +11,7 @@ import {
   escrowScripts,
   hasBundledBlueprint,
   payoutsFor,
+  sameKey,
   type SettingsRef,
   tokenNameFor,
 } from "./contract.js";
@@ -180,5 +181,17 @@ describe("PaydropContract (offline)", () => {
     const slots = { zeroTime: 1_000, zeroSlot: 0, slotLength: 1_000 };
     expect(alignDown(5_999, slots)).toBe(5_000);
     expect(alignDown(6_000, slots)).toBe(6_000);
+  });
+});
+
+describe("sameKey", () => {
+  const withStake = serializeAddressObj(pubKeyAddress("f1".repeat(28), "5a".repeat(28)), 0);
+  it("matches addresses sharing a payment key, whatever the stake part", () => {
+    expect(sameKey(withStake, FREELANCER)).toBe(true);
+    expect(sameKey(FREELANCER, FREELANCER)).toBe(true);
+  });
+  it("rejects other keys and never throws on garbage", () => {
+    expect(sameKey(withStake, CLIENT)).toBe(false);
+    expect(sameKey("not-an-address", FREELANCER)).toBe(false);
   });
 });
