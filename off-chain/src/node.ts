@@ -9,7 +9,7 @@ import {
   YaciProvider,
 } from "@meshsdk/core";
 
-import { GiftCardContract } from "./contract.js";
+import { PaydropContract } from "./contract.js";
 import { chainTime, ProtocolSettings, type SettingsDeployment } from "./settings.js";
 
 // Node-only helpers: reading configuration from the environment, persisting the
@@ -23,7 +23,7 @@ export type Network = keyof typeof NETWORK_IDS;
 
 // Demeter's Blockfrost-compatible API, authenticated by the key in the hostname.
 const demeterUrl = (network: Network, apiKey: string) =>
-  `https://${apiKey}.cardano-${network}.blockfrost-m1.demeter.run/api/v0`;
+  `https://${apiKey}.cardano-${network}.blockfrost-m1.dmtr.host/api/v0`;
 
 // How this project reaches the chain. The choice is driven entirely by the
 // shared ../.env, which is the cardano-init interface contract's connection
@@ -40,7 +40,7 @@ export type ProviderConfig =
   | { kind: "yaci"; url: string; adminUrl?: string }
   | { kind: "blockfrost"; url: string };
 
-export type GiftCardEnv = {
+export type PaydropEnv = {
   network: Network;
   networkId: 0 | 1;
   provider: ProviderConfig;
@@ -48,7 +48,7 @@ export type GiftCardEnv = {
 };
 
 export type EnvResult =
-  | { ok: true; env: GiftCardEnv }
+  | { ok: true; env: PaydropEnv }
   | { ok: false; missing: string[] };
 
 /**
@@ -60,7 +60,7 @@ export type EnvResult =
  * Connecting to a local devnet (INDEXER_URL set): requires MNEMONIC.
  * Connecting to Demeter (INDEXER_URL absent): requires DEMETER_API_KEY and
  * MNEMONIC. CARDANO_NETWORK is optional (preview | preprod | mainnet;
- * default preview).
+ * default preprod).
  */
 export function loadEnv(
   envFiles = ["../.env", ".env.local", ".env"],
@@ -69,7 +69,7 @@ export function loadEnv(
     if (existsSync(path)) loadDotenv({ path, override: false });
   }
 
-  const network = (process.env.CARDANO_NETWORK ?? "preview") as Network;
+  const network = (process.env.CARDANO_NETWORK || "preprod") as Network;
   const mnemonicRaw = process.env.MNEMONIC ?? "";
   const indexerUrl = (process.env.INDEXER_URL ?? "").trim();
 
@@ -87,7 +87,7 @@ export function loadEnv(
     if (!apiKey) missing.push("DEMETER_API_KEY (or start a local devnet: INDEXER_URL)");
     provider = {
       kind: "blockfrost",
-      url: demeterUrl(network in NETWORK_IDS ? network : "preview", apiKey),
+      url: demeterUrl(network in NETWORK_IDS ? network : "preprod", apiKey),
     };
   }
 
@@ -126,7 +126,7 @@ export function createProvider(config: ProviderConfig): ChainProvider {
  * the latest block's time and slot.
  */
 export async function resolveNetwork(
-  env: GiftCardEnv,
+  env: PaydropEnv,
   provider: ChainProvider,
 ): Promise<NetworkInput> {
   if (env.provider.kind !== "yaci") return env.network;
@@ -158,20 +158,45 @@ export async function resolveNetwork(
 }
 
 /**
- * Where the Settings deployment is persisted. It names public chain data (a
- * seed UTxO and a key hash), so committing it is safe; it is per network, and
- * a reset devnet needs a fresh `just settings-init`.
+ * Which deployment an environment works on: "devnet" for a local chain
+ * (INDEXER_URL set; a devnet is reset often and must never touch a public
+ * network's files), else the public network name.
  */
-export const DEPLOYMENT_FILE = "settings.json";
+export function deploymentTag(env: PaydropEnv): string {
+  return env.provider.kind === "yaci" ? "devnet" : env.network;
+}
 
-export function loadDeployment(path = DEPLOYMENT_FILE): SettingsDeployment | null {
+/**
+ * Where the Settings deployment is persisted. It names public chain data (a
+ * seed UTxO and a key hash), so committing a public network's file is safe.
+ * One file per network: `settings.preprod.json` is committed, while
+ * `settings.devnet.json` is gitignored (a reset devnet needs a fresh
+ * `just settings-init`).
+ */
+export const deploymentFile = (env: PaydropEnv): string => `settings.${deploymentTag(env)}.json`;
+
+/** The tUSD test token minted by `mint-test-token`, persisted per network next to Settings. */
+export const testTokenFile = (env: PaydropEnv): string => `test-token.${deploymentTag(env)}.json`;
+
+export type TestTokenDeployment = { policy: string; name: string; unit: string };
+
+export function loadTestToken(path: string): TestTokenDeployment | null {
+  if (!existsSync(path)) return null;
+  return JSON.parse(readFileSync(path, "utf-8")) as TestTokenDeployment;
+}
+
+export function saveTestToken(token: TestTokenDeployment, path: string): void {
+  writeFileSync(path, `${JSON.stringify(token, null, 2)}\n`);
+}
+
+export function loadDeployment(path: string): SettingsDeployment | null {
   if (!existsSync(path)) return null;
   return JSON.parse(readFileSync(path, "utf-8")) as SettingsDeployment;
 }
 
 export function saveDeployment(
   deployment: SettingsDeployment,
-  path = DEPLOYMENT_FILE,
+  path: string,
 ): void {
   writeFileSync(path, `${JSON.stringify(deployment, null, 2)}\n`);
 }
@@ -180,7 +205,7 @@ export function saveDeployment(
  * Wire up a provider (Yaci devnet or Demeter, per the environment) and a
  * mnemonic-backed MeshWallet. The wallet is initialized and ready to use.
  */
-export async function createWalletFromEnv(env: GiftCardEnv): Promise<{
+export async function createWalletFromEnv(env: PaydropEnv): Promise<{
   wallet: MeshWallet;
   provider: ChainProvider;
 }> {
@@ -201,31 +226,27 @@ export async function createWalletFromEnv(env: GiftCardEnv): Promise<{
 
 /**
  * Wire up the provider, the wallet, the Settings instance in `deployment`, and
- * a GiftCardContract gated by it. Backend convenience; a frontend constructs
- * ProtocolSettings / GiftCardContract directly with its own wallet.
+ * a PaydropContract bound to it. Backend convenience; a frontend constructs
+ * ProtocolSettings / PaydropContract directly with its own wallet.
  */
-export async function createGiftCardContractFromEnv(options: {
-  env: GiftCardEnv;
+export async function createPaydropFromEnv(options: {
+  env: PaydropEnv;
   deployment: SettingsDeployment;
 }): Promise<{
-  contract: GiftCardContract;
+  contract: PaydropContract;
   settings: ProtocolSettings;
   wallet: MeshWallet;
   provider: ChainProvider;
+  network: NetworkInput;
 }> {
   const { env, deployment } = options;
   const { wallet, provider } = await createWalletFromEnv(env);
   const network = await resolveNetwork(env, provider);
 
   const settings = new ProtocolSettings({ provider, wallet, network, deployment });
-  const contract = new GiftCardContract({
-    provider,
-    network,
-    wallet,
-    settings: settings.ref,
-  });
+  const contract = new PaydropContract({ provider, network, wallet, settings: settings.ref });
 
-  return { contract, settings, wallet, provider };
+  return { contract, settings, wallet, provider, network };
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));

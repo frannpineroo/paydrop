@@ -28,24 +28,43 @@ test-off-chain:
     @echo '{{BOLD + CYAN}}▶ off-chain · testing · MeshJS{{NORMAL}}'
     @just -f off-chain/Justfile test
 
+# --- Frontend (Next.js) ---
+build-frontend:
+    @just -f frontend/Justfile build
+
+test-frontend:
+    @just -f frontend/Justfile test
+
+# Browser app at http://localhost:3200; builds the public package entry first.
+frontend:
+    @just -f frontend/Justfile dev
+
+# --- Deployment ---
+# Deploy Paydrop to preprod (Settings + tUSD) and write deployments/preprod.json.
+# Not part of build/test. Needs DEMETER_API_KEY and a funded MNEMONIC in
+# off-chain/.env.local (see off-chain/.env.example). Extra flags are forwarded.
+deploy *flags:
+    @just -f off-chain/Justfile deploy-preprod {{flags}}
+
 # --- Devnet (Yaci DevKit) ---
 test-integration:
     @echo '{{BOLD + CYAN}}▶ devnet · integration test · Yaci DevKit{{NORMAL}}'
     @just -f devnet/Justfile test
 
 # --- Aggregate tasks ---
-build: build-on-chain build-off-chain
+build: build-on-chain build-off-chain build-frontend
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'
 
 # Build the blueprint first (consumers read ../blueprint/plutus.json), then run
 # each component's tests in role order. A fullstack `protocol` component is the
 # blueprint producer, so it builds and tests first.
-test: build-on-chain test-on-chain test-off-chain test-integration
+test: build-on-chain test-on-chain test-off-chain test-frontend test-integration
     @echo '{{BOLD + BLACK + BG_GREEN}}  ✓  All tests passed  {{NORMAL}}'
 
 clean:
     just -f on-chain/Justfile clean
     just -f off-chain/Justfile clean
     just -f devnet/Justfile clean
+    just -f frontend/Justfile clean
     rm -f blueprint/plutus.json
     @echo '{{BOLD + GREEN}}✓ Clean complete{{NORMAL}}'

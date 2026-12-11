@@ -1,7 +1,7 @@
 {
   "name": "paydrop-off-chain",
   "version": "0.0.0",
-  "description": "Off-chain GiftCard + contracts-library Settings bindings for paydrop — importable as a library",
+  "description": "Off-chain Paydrop escrow + contracts-library Settings bindings for paydrop — importable as a library",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -36,6 +36,7 @@
   "dependencies": {
     "@contracts-library/meshjs": "0.2.0",
     "@meshsdk/core": "2.0.1",
+    "@noble/hashes": "1.8.2",
     "dotenv": "^16.4.0"
   },
   "devDependencies": {

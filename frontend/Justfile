@@ -1,0 +1,17 @@
+_install:
+    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+
+_library:
+    @just -f ../off-chain/Justfile build
+
+build: _library _install
+    @npm run build
+
+test: _library _install
+    @npm run test
+
+dev: _library _install
+    @npm run dev
+
+clean:
+    @node -e 'for (const p of [".next", "coverage"]) require("node:fs").rmSync(p, { recursive: true, force: true })'

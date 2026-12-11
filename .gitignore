@@ -24,7 +24,14 @@ off-chain/.env
 .DS_Store
 Thumbs.db
 
+# Local browser QA artifacts
+.playwright-mcp/
+
 # Devnet runtime logs
 .yaci-devnet.log
 logs/
 yaci-cli.history
+
+# Devnet deployment files (a reset devnet needs fresh ones); preprod ones are committed
+off-chain/settings.devnet.json
+off-chain/test-token.devnet.json

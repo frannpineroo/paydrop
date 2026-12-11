@@ -1,73 +1,184 @@
+import {
+  pubKeyAddress,
+  resolveScriptHash,
+  serializeAddressObj,
+} from "@meshsdk/core";
 import { describe, expect, it } from "vitest";
 
 import {
-  getBundledValidators,
-  GiftCardContract,
+  alignDown,
+  createDatum,
+  escrowScripts,
   hasBundledBlueprint,
+  payoutsFor,
   type SettingsRef,
+  tokenNameFor,
 } from "./contract.js";
+import type { EscrowDatum, PaydropConfig } from "./datum.js";
+import { termsHash } from "./metadata.js";
 import { settingsRefFor } from "./settings.js";
 
-// The blueprint is bundled before tests run (the npm "pretest" hook calls
-// scripts/bundle-blueprint.mjs), so these run only once the on-chain component
-// has been built. They need no wallet or network — script parameterisation and
-// address derivation are pure.
+// Offline: script derivation, datum construction and payout math are pure.
 const bundled = hasBundledBlueprint();
 
-// A throwaway seed UTxO — script derivation is pure, so any well-formed
-// reference works for an offline test.
-const SEED_UTXO = {
-  txHash: "0000000000000000000000000000000000000000000000000000000000000000",
-  outputIndex: 0,
+const addr = (byte: string) => serializeAddressObj(pubKeyAddress(byte.repeat(28)), 0);
+const CLIENT = addr("c1");
+const FREELANCER = addr("f1");
+const FEE = addr("fe");
+const USD = { policy: "75".repeat(28), name: "74555344" };
+
+const CONFIG: PaydropConfig = {
+  pauseProtocol: false,
+  feeBps: 150n,
+  disputeFeeBps: 300n,
+  feeAddress: FEE,
+  arbiters: ["a1", "a2", "a3"].map((b) => b.repeat(28)),
+  arbiterThreshold: 2n,
+  disputeTimeout: 1_209_600_000n,
 };
 
 function settingsRef(outputIndex: number): SettingsRef {
   return settingsRefFor(
     {
-      seedUtxo: { ...SEED_UTXO, outputIndex },
-      authKeyHash: "00000000000000000000000000000000000000000000000000000000",
+      seedUtxo: { txHash: "00".repeat(32), outputIndex },
+      authKeyHash: "00".repeat(28),
       applyDelay: 0,
     },
     0,
   );
 }
 
-function offlineContract(settings: SettingsRef): GiftCardContract {
-  return new GiftCardContract({
-    // Pure derivation does not touch these; cast for the offline test.
-    provider: undefined as never,
-    wallet: undefined as never,
-    network: "preview",
-    settings,
+const TERMS = { title: "Site", milestones: [{ title: "A", description: "a" }, { title: "B", description: "b" }] };
+
+const DATUM: EscrowDatum = createDatum({
+  config: CONFIG,
+  client: CLIENT,
+  freelancer: FREELANCER,
+  asset: USD,
+  reviewPeriod: 10_000n,
+  milestones: [
+    { amount: 1000n, deadline: 100_000n },
+    { amount: 2000n, deadline: 200_000n },
+  ],
+  terms: TERMS,
+});
+
+const withStatus = (d: EscrowDatum, i: number, status: EscrowDatum["milestones"][number]["status"]) => ({
+  ...d,
+  milestones: d.milestones.map((m, j) => (j === i ? { ...m, status } : m)),
+});
+
+describe("PaydropContract (offline)", () => {
+  it.runIf(bundled)("derives the escrow policy id and script address", () => {
+    const s = escrowScripts(settingsRef(0), "preview");
+    expect(s.policyId).toBe(resolveScriptHash(s.cbor, "V3"));
+    expect(s.address.startsWith("addr_test1w")).toBe(true);
   });
-}
 
-describe("GiftCard off-chain", () => {
-  it.runIf(bundled)("bundles both validators from the blueprint", () => {
-    const { giftCard, redeem } = getBundledValidators();
-    expect(giftCard.length).toBeGreaterThan(0);
-    expect(redeem.length).toBeGreaterThan(0);
+  it.runIf(bundled)("binds the escrow to the Settings instance", () => {
+    expect(escrowScripts(settingsRef(1), "preview").policyId).not.toBe(
+      escrowScripts(settingsRef(0), "preview").policyId,
+    );
   });
 
-  it.runIf(bundled)(
-    "derives a policy id and redeem address from the bundled blueprint",
-    () => {
-      const scripts = offlineContract(settingsRef(0)).getScripts("hello world", SEED_UTXO);
+  it("names the thread token like Aiken's token_name_for", () => {
+    expect(tokenNameFor({ txHash: "00".repeat(32), outputIndex: 0 })).toBe(
+      "a2e5e227858e84f1a8f9b0c1246e6cbc9336d707d43ba43d0e1cb7c51c45f4c9",
+    );
+    expect(tokenNameFor({ txHash: "11".repeat(32), outputIndex: 300 })).toBe(
+      "b3b04ef1581f4579c4d02f71b2af0f03e00e72b6712f88c72131925a73266d9a",
+    );
+  });
 
-      // Policy id is a 28-byte blake2b-224 hash → 56 hex chars.
-      expect(scripts.policyId).toMatch(/^[0-9a-f]{56}$/);
-      // Preview/preprod script addresses are bech32 with the `addr_test` HRP.
-      expect(scripts.redeemAddress.startsWith("addr_test")).toBe(true);
-      // The asset unit is policy id + hex token name ("hello world").
-      expect(scripts.unit).toBe(scripts.policyId + "68656c6c6f20776f726c64");
-    },
-  );
+  it("builds the create datum with the fees of the Settings config", () => {
+    expect(DATUM).toEqual({
+      client: CLIENT,
+      freelancer: FREELANCER,
+      assetPolicy: USD.policy,
+      assetName: USD.name,
+      termsHash: termsHash(TERMS),
+      feeBps: 150n,
+      disputeFeeBps: 300n,
+      feeAddress: FEE,
+      disputeTimeout: 1_209_600_000n,
+      reviewPeriod: 10_000n,
+      accepted: false,
+      milestones: [
+        { amount: 1000n, deadline: 100_000n, status: { kind: "Pending" } },
+        { amount: 2000n, deadline: 200_000n, status: { kind: "Pending" } },
+      ],
+    });
+  });
 
-  it.runIf(bundled)("binds the redeem address to the Settings instance", () => {
-    const a = offlineContract(settingsRef(0)).getScripts("hello world", SEED_UTXO);
-    const b = offlineContract(settingsRef(1)).getScripts("hello world", SEED_UTXO);
-    // Same mint policy, different redeem script: the settings are a parameter.
-    expect(b.policyId).toBe(a.policyId);
-    expect(b.redeemAddress).not.toBe(a.redeemAddress);
+  it("pays an approved milestone minus the fee", () => {
+    const d = withStatus(DATUM, 0, { kind: "Delivered", at: 1n });
+    expect(payoutsFor(d, { kind: "Approve", i: 0 })).toEqual({
+      paid: 1000n,
+      payouts: [
+        { address: FREELANCER, qty: 985n },
+        { address: FEE, qty: 15n },
+      ],
+    });
+  });
+
+  it("splits a 70/30 resolution after the dispute fee", () => {
+    const d = withStatus(DATUM, 0, { kind: "Disputed", at: 1n });
+    expect(payoutsFor(d, { kind: "Resolve", i: 0, toFreelancer: 679n })).toEqual({
+      paid: 1000n,
+      payouts: [
+        { address: FREELANCER, qty: 669n },
+        { address: CLIENT, qty: 291n },
+        { address: FEE, qty: 40n },
+      ],
+    });
+  });
+
+  it("halves an expired dispute, floor to the freelancer", () => {
+    const d = withStatus(
+      { ...DATUM, milestones: [{ ...DATUM.milestones[0]!, amount: 1001n }, DATUM.milestones[1]!] },
+      0,
+      { kind: "Disputed", at: 1n },
+    );
+    expect(payoutsFor(d, { kind: "DisputeTimeout", i: 0 })).toEqual({
+      paid: 1001n,
+      payouts: [
+        { address: FREELANCER, qty: 493n },
+        { address: CLIENT, qty: 501n },
+        { address: FEE, qty: 7n },
+      ],
+    });
+  });
+
+  it("merges dues to one address (fee address = freelancer)", () => {
+    const d = withStatus({ ...DATUM, feeAddress: FREELANCER }, 0, { kind: "Delivered", at: 1n });
+    expect(payoutsFor(d, { kind: "Approve", i: 0 })).toEqual({
+      paid: 1000n,
+      payouts: [{ address: FREELANCER, qty: 1000n }],
+    });
+  });
+
+  it("refunds and withdraws to the client", () => {
+    expect(payoutsFor(DATUM, { kind: "Refund", i: 1 })).toEqual({
+      paid: 2000n,
+      payouts: [{ address: CLIENT, qty: 2000n }],
+    });
+    expect(payoutsFor(DATUM, { kind: "Withdraw" })).toEqual({
+      paid: 3000n,
+      payouts: [{ address: CLIENT, qty: 3000n }],
+    });
+  });
+
+  it("withdraws only what was not refunded", () => {
+    const d = withStatus(DATUM, 0, { kind: "Refunded" });
+    expect(payoutsFor(d, { kind: "Withdraw" })).toEqual({
+      paid: 2000n,
+      payouts: [{ address: CLIENT, qty: 2000n }],
+    });
+  });
+
+  it("aligns a time down to a slot start", () => {
+    const slots = { zeroTime: 1_000, zeroSlot: 0, slotLength: 1_000 };
+    expect(alignDown(5_999, slots)).toBe(5_000);
+    expect(alignDown(6_000, slots)).toBe(6_000);
   });
 });
